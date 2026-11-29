@@ -50,8 +50,14 @@
         }
     }
 
-    $kamarWaMsg = "Halo Admin Jumala Living, saya tertarik dengan unit " . ($kamar->room ?? 'Kamar') . " di " . ($kamar->productKosan->title ?? 'Jumala Living') . " yang saat ini sedang terisi. Apakah saya bisa masuk daftar antrean (waiting list) untuk periode sewa berikutnya?";
+    $kamarWaMsg = "Halo Admin " . ($kamar->productKosan->title ?? 'Jumala Living') . ", saya tertarik dengan unit " . ($kamar->room ?? 'Kamar') . " di " . ($kamar->productKosan->title ?? 'Jumala Living') . " yang saat ini sedang terisi. Apakah saya bisa masuk daftar antrean (waiting list) untuk periode sewa berikutnya?";
     $kamarWaUrl = "https://wa.me/" . $waNumber . "?text=" . urlencode($kamarWaMsg);
+
+    $ppnRate = ($kamar && $kamar->productKosan)
+        ? $kamar->productKosan->effective_ppn
+        : \App\Models\ProductKosan::jumala()->effective_ppn;
+    $ppnLabel = rtrim(rtrim(number_format($ppnRate, 2, ',', ''), '0'), ',');
+    if ($ppnLabel === '') { $ppnLabel = '0'; }
 @endphp
 
 <div class="space-y-4">
@@ -183,6 +189,13 @@
 
     <p class="text-[10px] text-[#8E7B6D] flex items-start gap-2 leading-relaxed pt-1">
         <i class="fa-solid fa-shield-halved text-[#C9A45C] text-xs mt-0.5 shrink-0"></i>
-        <span>Harga resmi tertera transparan. Booking diverifikasi langsung oleh pengelola resmi Jumala Living.</span>
+        <span>
+            @if($ppnRate > 0)
+                Harga tertera belum termasuk PPN {{ $ppnLabel }}% (dihitung otomatis saat booking).
+            @else
+                Harga bersih all-in (bebas PPN tambahan).
+            @endif
+            Diverifikasi langsung oleh pengelola resmi {{ $kamar->productKosan->title ?? 'Jumala Living' }}.
+        </span>
     </p>
 </div>

@@ -157,7 +157,11 @@ class ProcessBookingDate
         }
 
         $priceAfterDiscount = $totalBasePrice - $totalDiscountAmount;
-        $ppnAmount = $priceAfterDiscount * 0.12; // PPN 12%
+        $kosan = ($kamar->relationLoaded('productKosan') && $kamar->productKosan)
+            ? $kamar->productKosan
+            : ($kamar->productKosan()->first() ?? \App\Models\ProductKosan::jumala());
+        $ppnPercentage = $kosan ? $kosan->effective_ppn : 12.0;
+        $ppnAmount = $priceAfterDiscount * ($ppnPercentage / 100.0);
         $grandTotal = $priceAfterDiscount + $ppnAmount;
 
         if ($grandTotal <= 0) {

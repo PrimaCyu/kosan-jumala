@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\PaymentMethod;
 use App\Models\PriceKamar;
 use App\Models\ProductKamarKosan;
 use App\Models\ProductKosan;
 use App\Models\Tamu;
 use App\Models\User;
+use App\Support\HtmlSanitizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
@@ -427,5 +429,185 @@ class ComprehensiveSystemTest extends TestCase
         $resProv = $this->getJson(route('api.wilayah.provinces'));
         $resProv->assertStatus(200);
         $this->assertGreaterThanOrEqual(38, count($resProv->json()));
+    }
+
+    public function test_active_lease_renewal_preserves_active_occupancy_and_accumulates_total_price(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $origStart = now()->subDays(10)->format('Y-m-d');
+        $origEnd = now()->addDays(15)->format('Y-m-d');
+        $expectedNewEnd = now()->addDays(15)->addMonth()->format('Y-m-d');
+
+        $tamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Nadia Putri',
+            'email'                  => 'nadia@example.com',
+            'telp'                   => '081234567899',
+            'start_date'             => $origStart . ' 12:00:00',
+            'end_date'               => $origEnd . ' 12:00:00',
+            'start_time'             => '12:00',
+            'payment_method'         => 'transfer',
+            'total_price'            => 1008000, // 1 bulan (1jt - 10% = 900rb + 12% PPN = 1.008.000)
+            'status'                 => 'approved',
+        ]);
+
+        $res = $this->put(route('admin.kamar.tamu.renew', [$this->kamarA->id, $tamu->id]), [
+            'bulan' => 1,
+        ]);
+        $res->assertSessionHas('success');
+
+        $tamu->refresh();
+        $this->kamarA->refresh();
+
+        $this->assertEquals('approved', $tamu->status);
+        $this->assertEquals($origStart, \Carbon\Carbon::parse($tamu->start_date)->format('Y-m-d'));
+        $this->assertEquals($expectedNewEnd, \Carbon\Carbon::parse($tamu->end_date)->format('Y-m-d'));
+        $this->assertEquals(2016000, (float) $tamu->total_price);
+        $this->assertEquals('terisi', $this->kamarA->room_status);
+    }
+
+    public function test_html_sanitizer_blocks_advanced_xss_vectors(): void
+    {
+        $dirty = '<p><strong>Hunian Nyaman</strong></p>'
+            . '<img/src=x/onerror=alert(1)>'
+            . '<svg onload=alert(1)></svg>'
+            . '<a href=javascript:alert(1)>Klik1</a>'
+            . '<a href="jav&#x09;ascript:alert(1)" target="_blank">Klik2</a>'
+            . '<script>window.hacked=1;</script>';
+
+        $clean = HtmlSanitizer::clean($dirty);
+
+        $this->assertStringContainsString('<strong>Hunian Nyaman</strong>', $clean);
+        $this->assertStringNotContainsString('onerror', strtolower($clean));
+        $this->assertStringNotContainsString('onload', strtolower($clean));
+        $this->assertStringNotContainsString('<svg', strtolower($clean));
+        $this->assertStringNotContainsString('<img', strtolower($clean));
+        $this->assertStringNotContainsString('<script', strtolower($clean));
+        $this->assertStringNotContainsString('javascript:', preg_replace('/\s+/', '', strtolower(html_entity_decode($clean))));
+        $this->assertStringContainsString('href="#"', $clean);
+
+        // Unclosed <svg> tag also must not leave executable markup
+        $unclosedClean = HtmlSanitizer::clean('<p>Aman</p><svg onload=alert(1)>');
+        $this->assertStringContainsString('<p>Aman</p>', $unclosedClean);
+        $this->assertStringNotContainsString('onload', strtolower($unclosedClean));
+        $this->assertStringNotContainsString('<svg', strtolower($unclosedClean));
+    }
+
+    public function test_configurable_ppn_percentage_updates_backend_calculation_and_frontend_views(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        // 1. Set PPN menjadi 0% (harga all-in)
+        $this->patch(route('admin.payment-methods.tax'), [
+            'ppn_percentage' => 0,
+        ])->assertRedirect(route('admin.payment-methods.index'));
+
+        $this->kosan->refresh();
+        $this->assertEquals(0.0, (float) $this->kosan->effective_ppn);
+
+        // Pastikan frontend sidebar & booking form sinkron
+        auth()->logout();
+        session()->flush();
+        $detailHtml = $this->get(route('kamar.detail', $this->kamarA->id));
+        $detailHtml->assertStatus(200);
+        $detailHtml->assertSee('Harga bersih all-in (bebas PPN tambahan)');
+
+        $bookingPageZero = $this->get(route('form.booking.kamar', $this->kamarA->id));
+        $bookingPageZero->assertStatus(200);
+        $bookingPageZero->assertSee('const ppnRateVal = parseFloat(0) || 0;', false);
+
+        // Booking 2 bulan: 2 * 1jt - 10% = 1.800.000 + 0% PPN = 1.800.000
+        $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'           => 'Budi Santoso',
+            'email'          => 'budi0ppn@example.com',
+            'telp'           => '081234500001',
+            'start_date'     => now()->addDays(4)->format('Y-m-d'),
+            'start_time'     => '10:00',
+            'bulan'          => 2,
+            'payment_method' => 'cash',
+        ])->assertRedirect();
+
+        $tamuZero = Tamu::where('email', 'budi0ppn@example.com')->first();
+        $this->assertNotNull($tamuZero);
+        $this->assertEquals(1800000.0, (float) $tamuZero->total_price);
+
+        // 2. Ubah PPN menjadi 11% via profil properti
+        $this->actingAs($this->superAdmin)->put(route('admin.properti.update'), [
+            'title'          => $this->kosan->title,
+            'wilayah'        => $this->kosan->wilayah,
+            'ppn_percentage' => 11,
+        ])->assertSessionHas('success');
+
+        auth()->logout();
+        session()->flush();
+
+        // Booking 2 bulan di periode berbeda: 1.800.000 + 11% = 1.998.000
+        $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'           => 'Sari Dewi',
+            'email'          => 'sari11ppn@example.com',
+            'telp'           => '081234500002',
+            'start_date'     => now()->addMonths(4)->format('Y-m-d'),
+            'start_time'     => '10:00',
+            'bulan'          => 2,
+            'payment_method' => 'cash',
+        ])->assertRedirect();
+
+        $tamuEleven = Tamu::where('email', 'sari11ppn@example.com')->first();
+        $this->assertNotNull($tamuEleven);
+        $this->assertEquals(1998000.0, (float) $tamuEleven->total_price);
+    }
+
+    public function test_dynamic_property_data_syncs_to_homepage_and_footer(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $this->put(route('admin.properti.update'), [
+            'title'       => 'Jumala Living Exclusive',
+            'wilayah'     => 'Jl. Soekarno Hatta No. 88, Malang',
+            'description' => '<p>Hunian eksklusif baru dekat kampus ternama Malang.</p>',
+            'gmaps'       => 'https://www.google.com/maps?q=-7.9467,112.6156',
+            'video_mode'  => 'link',
+            'video_url'   => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        ])->assertSessionHas('success');
+
+        Cache::flush();
+        $res = $this->get('/');
+        $res->assertStatus(200);
+        $res->assertSee('Jumala Living Exclusive');
+        $res->assertSee('Jl. Soekarno Hatta No. 88, Malang');
+        $res->assertSee('Hunian eksklusif baru dekat kampus ternama Malang.');
+        $res->assertSee('https://www.youtube.com/embed/dQw4w9WgXcQ', false);
+        $res->assertSee('https://www.google.com/maps?q=-7.9467%2C112.6156&amp;output=embed', false);
+    }
+
+    public function test_unconfigured_qris_without_image_never_renders_fake_qrserver_barcode(): void
+    {
+        PaymentMethod::create([
+            'code'      => 'qris',
+            'name'      => 'QRIS Kos',
+            'type'      => 'qris',
+            'bank_code' => 'QRIS',
+            'qr_image'  => null,
+            'is_active' => true,
+        ]);
+
+        $res = $this->get(route('form.booking.kamar', $this->kamarA->id));
+        $res->assertStatus(200);
+        $res->assertDontSee('api.qrserver.com');
+        $res->assertDontSee('SCL-qris');
+        $res->assertSee('Kode QRIS Belum Diunggah Pengelola');
+
+        $postRes = $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'              => 'Calon Tamu',
+            'email'             => 'qrisfail@example.com',
+            'telp'              => '081234567890',
+            'start_date'        => now()->addDays(5)->format('Y-m-d'),
+            'start_time'        => '12:00',
+            'bulan'             => 1,
+            'payment_method'    => 'qris',
+            'proof_of_transfer' => UploadedFile::fake()->image('bukti.jpg'),
+        ]);
+        $postRes->assertSessionHas('failed');
     }
 }

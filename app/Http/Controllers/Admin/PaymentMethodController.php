@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\PaymentMethod;
+use App\Models\ProductKosan;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -39,8 +41,42 @@ class PaymentMethodController extends Controller
 
         $activeCount = PaymentMethod::where('is_active', true)->count();
         $totalCount  = PaymentMethod::count();
+        $kosan       = ProductKosan::jumala();
 
-        return view('backend.dashboard.payment-methods.index', compact('paymentMethods', 'activeCount', 'totalCount'));
+        return view('backend.dashboard.payment-methods.index', compact('paymentMethods', 'activeCount', 'totalCount', 'kosan'));
+    }
+
+    /**
+     * Perbarui persentase pajak / PPN sewa hunian.
+     */
+    public function updateTax(Request $request)
+    {
+        $request->validate([
+            'ppn_percentage' => 'required|numeric|min:0|max:100',
+        ], [
+            'ppn_percentage.required' => 'Persentase PPN wajib diisi.',
+            'ppn_percentage.numeric'  => 'Persentase PPN harus berupa angka.',
+            'ppn_percentage.min'      => 'Persentase PPN minimal 0%.',
+            'ppn_percentage.max'      => 'Persentase PPN maksimal 100%.',
+        ]);
+
+        $kosan = ProductKosan::jumala();
+        $rate = round((float) $request->input('ppn_percentage'), 2);
+        $kosan->update(['ppn_percentage' => $rate]);
+
+        Cache::forget('home_kamar_list');
+        Cache::forget('home_kosan_list');
+        if ($kosan->slug) {
+            Cache::forget("kosan_detail_{$kosan->slug}");
+        }
+
+        $formattedRate = rtrim(rtrim(number_format($rate, 2, ',', ''), '0'), ',');
+        if ($formattedRate === '') {
+            $formattedRate = '0';
+        }
+
+        return redirect()->route('admin.payment-methods.index')
+            ->with('success', "Pengaturan PPN sewa berhasil diperbarui menjadi {$formattedRate}%.");
     }
 
     /**

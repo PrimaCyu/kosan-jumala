@@ -2,6 +2,14 @@
     $footerSocialLinks = collect($globalSosmed ?? [])
         ->filter(fn ($sm) => filled($sm->url ?? $sm->link ?? null))
         ->values();
+
+    $footerProperty = $property
+        ?? (isset($kosanList) ? collect($kosanList)->first() : null)
+        ?? \Illuminate\Support\Facades\Cache::remember('home_kosan_list', 3600, fn () => \App\Models\ProductKosan::with(['productImageKosan', 'productKamarKosan.priceKamar'])->get())->first()
+        ?? \App\Models\ProductKosan::jumala();
+
+    $footerTitle = trim((string) ($footerProperty?->title ?? '')) ?: 'Jumala Living';
+    $footerAddress = trim((string) ($footerProperty?->wilayah ?? '')) ?: 'Jl. Kenanga No. 3, Lowokwaru, Malang, Jawa Timur 65141';
 @endphp
 
 <footer class="jl-footer">
@@ -44,10 +52,10 @@
 
             <div class="jl-footer-brand-info" style="max-width:330px;">
                 <span class="jl-footer-brand-description">
-                    Hunian kos khusus putri di Lowokwaru, Malang.
+                    Hunian kos khusus putri &mdash; {{ $footerTitle }}.
                 </span>
                 <span class="jl-footer-brand-description" style="margin-top:8px;">
-                    Jl. Kenanga No. 3, Lowokwaru, Malang, Jawa Timur 65141
+                    {{ $footerAddress }}
                 </span>
                 <div style="display:flex;gap:14px;margin-top:12px;font-size:12px;">
                     <a href="{{ url('/#tentang') }}" style="color:inherit;">Tentang</a>
@@ -149,7 +157,7 @@
 
             <p class="jl-footer-copyright">
                 &copy; {{ date('Y') }}
-                <span>Jumala Living</span>.
+                <span>{{ $footerTitle }}</span>.
                 Seluruh hak cipta dilindungi.
             </p>
 

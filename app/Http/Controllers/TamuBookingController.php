@@ -73,6 +73,10 @@ class TamuBookingController extends Controller
             'cf-turnstile-response.required'    => 'Verifikasi keamanan bot wajib diselesaikan sebelum konfirmasi booking.',
         ]);
 
+        if ($selectedMethod && $selectedMethod->type === 'qris' && empty($selectedMethod->qr_image_url)) {
+            return back()->withInput()->with('failed', 'Metode pembayaran QRIS belum memiliki gambar barcode resmi dari pengelola. Silakan pilih metode Transfer Bank atau Bayar di Tempat (COD).');
+        }
+
         try {
             $tamu = DB::transaction(function () use ($product_kamar_kosan, $request) {
                 // Kunci baris data kamar untuk mencegah race condition / double booking konkuren

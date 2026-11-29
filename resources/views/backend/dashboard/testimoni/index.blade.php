@@ -365,12 +365,35 @@
         }
     }
 
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function(ch) {
+            return ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            })[ch];
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", function() {
         const searchInput = document.getElementById('admin-search-testimoni');
         const tbody = document.getElementById('testimoni-tbody');
         let searchTimeout = null;
 
         if (searchInput && tbody) {
+            tbody.addEventListener('click', function(e) {
+                const trigger = e.target.closest('[data-bs-toggle="modal"]');
+                if (!trigger) return;
+                const targetSel = trigger.getAttribute('data-bs-target');
+                if (targetSel && !document.querySelector(targetSel)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.location.href = `{{ route('admin.testimoni.index') }}?search=${encodeURIComponent(searchInput.value.trim())}`;
+                }
+            });
+
             searchInput.addEventListener('input', function() {
                 const query = this.value.trim();
 
@@ -398,26 +421,32 @@
                             `;
                         } else {
                             items.forEach((item, index) => {
+                                const safeId = parseInt(item.id, 10) || 0;
+                                const safeName = escapeHtml(item.name);
+                                const safeRating = Math.max(1, Math.min(5, parseInt(item.rating, 10) || 5));
+
                                 let profileHtml = '';
                                 if (item.image_profile) {
-                                    profileHtml = `<img src="{{ asset('storage') }}/${item.image_profile}" alt="${item.name}" class="rounded-circle border shadow-sm" style="width: 38px; height: 38px; object-fit: cover;">`;
+                                    const safeImg = escapeHtml(String(item.image_profile).replace(/^\/+/, ''));
+                                    profileHtml = `<img src="{{ asset('storage') }}/${safeImg}" alt="${safeName}" class="rounded-circle border shadow-sm" style="width: 38px; height: 38px; object-fit: cover;">`;
                                 } else {
-                                    const initial = item.name ? item.name.charAt(0).toUpperCase() : '?';
+                                    const initial = item.name ? escapeHtml(String(item.name).charAt(0).toUpperCase()) : '?';
                                     profileHtml = `<div class="user-avatar-badge mx-auto" style="width: 36px; height: 36px; font-size: 0.8rem;">${initial}</div>`;
                                 }
 
                                 let starsHtml = '';
                                 for (let i = 1; i <= 5; i++) {
-                                    if (i <= item.rating) {
+                                    if (i <= safeRating) {
                                         starsHtml += `<i class="bi bi-star-fill"></i>`;
                                     } else {
                                         starsHtml += `<i class="bi bi-star text-muted opacity-30"></i>`;
                                     }
                                 }
-                                starsHtml += `<span class="ms-1 text-dark fw-bold fs-8">(${item.rating}/5)</span>`;
+                                starsHtml += `<span class="ms-1 text-dark fw-bold fs-8">(${safeRating}/5)</span>`;
 
-                                const reviewSnippet = item.review
-                                    ? (item.review.length > 85 ? `"${item.review.substring(0, 85)}..."` : `"${item.review}"`)
+                                const rawReview = String(item.review || '');
+                                const reviewSnippet = rawReview
+                                    ? (rawReview.length > 85 ? `"${escapeHtml(rawReview.substring(0, 85))}..."` : `"${escapeHtml(rawReview)}"`)
                                     : '-';
 
                                 const tr = document.createElement('tr');
@@ -425,15 +454,15 @@
                                 tr.innerHTML = `
                                     <td class="text-center fw-semibold text-muted">${index + 1}</td>
                                     <td class="text-center">${profileHtml}</td>
-                                    <td><div class="table-cell-title">${item.name}</div></td>
+                                    <td><div class="table-cell-title">${safeName}</div></td>
                                     <td><div class="text-warning fs-8 d-flex align-items-center gap-1">${starsHtml}</div></td>
                                     <td><span class="table-cell-sub">${reviewSnippet}</span></td>
                                     <td class="text-center">
                                         <div class="action-btn-group">
-                                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalEditTestimoni${item.id}">
+                                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalEditTestimoni${safeId}">
                                                 <i class="bi bi-pencil-square"></i> Edit
                                             </button>
-                                            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalDeleteTestimoni${item.id}">
+                                            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalDeleteTestimoni${safeId}">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </div>

@@ -125,6 +125,7 @@ Route::prefix('admin')->middleware(['auth'])->name('admin.')->group(function () 
     // Payment Methods Management (Super Admin only)
     Route::prefix('/payment-methods')->middleware(['super_admin'])->controller(PaymentMethodController::class)->name('payment-methods.')->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::patch('/tax', 'updateTax')->name('tax');
         Route::post('/store', 'store')->name('store');
         Route::put('/update/{paymentMethod}', 'update')->name('update');
         Route::patch('/toggle/{paymentMethod}', 'toggle')->name('toggle');

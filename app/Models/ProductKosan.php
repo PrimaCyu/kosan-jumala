@@ -25,9 +25,14 @@ class ProductKosan extends Model
         'kecamatan',
         'view',
         'tersedia',
+        'ppn_percentage',
         'gmaps',
         'video_path',
         'video_url',
+    ];
+
+    protected $casts = [
+        'ppn_percentage' => 'float',
     ];
 
     protected static function boot(){
@@ -78,10 +83,24 @@ class ProductKosan extends Model
             'kecamatan'    => 'Lowokwaru',
             'description'  => '<p>Jumala Living merupakan hunian kos khusus putri yang menghadirkan lingkungan nyaman, privat, dan mendukung aktivitas sehari-hari di kawasan Lowokwaru, Malang.</p>',
             'fasilitas'    => 'Wi-Fi / Internet, Parkir Motor, Dapur Bersama, CCTV 24 Jam, Ruang Tamu Bersama, Ruang Jemur, Kulkas Bersama, Air Minum / Dispenser',
-            'gmaps'        => 'https://maps.google.com/?q=Jumala+Living+Jl.+Kenanga+No.+3,+Lowokwaru,+Malang',
-            'tersedia'     => 0,
-            'view'         => 0,
+            'gmaps'          => 'https://maps.google.com/?q=Jumala+Living+Jl.+Kenanga+No.+3,+Lowokwaru,+Malang',
+            'tersedia'       => 0,
+            'ppn_percentage' => 12,
+            'view'           => 0,
         ]);
+    }
+
+    /**
+     * Resolve effective PPN percentage (0-100), defaulting to 12% when unset.
+     */
+    public function getEffectivePpnAttribute(): float
+    {
+        $raw = $this->attributes['ppn_percentage'] ?? null;
+        if ($raw === null || $raw === '') {
+            return 12.0;
+        }
+
+        return max(0.0, min(100.0, (float) $raw));
     }
 
     /**

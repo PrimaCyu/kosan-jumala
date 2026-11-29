@@ -40,6 +40,7 @@ class KosanController extends Controller
             'description'        => 'nullable|string',
             'fasilitas_tambahan' => 'nullable|string|max:1000',
             'gmaps'              => 'nullable|string|max:2000',
+            'ppn_percentage'     => 'nullable|numeric|min:0|max:100',
             'video_mode'         => 'nullable|in:link,upload',
             'video_url'          => 'nullable|url|max:1000',
             'video_file'         => 'nullable|file|mimes:mp4,webm,mov,ogg,ogv|max:51200',
@@ -80,6 +81,10 @@ class KosanController extends Controller
             'fasilitas'   => $mergedFasilitas,
             'gmaps'       => $request->input('gmaps'),
         ], $wilayahData, $videoData);
+
+        if (auth()->user() && auth()->user()->isSuperAdmin() && $request->has('ppn_percentage') && $request->input('ppn_percentage') !== null && $request->input('ppn_percentage') !== '') {
+            $data['ppn_percentage'] = round((float) $request->input('ppn_percentage'), 2);
+        }
 
         DB::transaction(function () use ($productKosan, $data, $request) {
             $productKosan->update($data);

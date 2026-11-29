@@ -697,9 +697,6 @@ class KamarKosanController extends Controller
     public function renewTamuSingle($product_kamar_kosan, $tamu, Request $request)
     {
         $kosan = ProductKosan::jumala();
-        $dataTamu = Tamu::where('id', $tamu)
-            ->where('product_kamar_kosan_id', $product_kamar_kosan)
-            ->firstOrFail();
 
         $request->validate([
             'name'              => 'nullable|string|max:255',
@@ -712,43 +709,75 @@ class KamarKosanController extends Controller
             'bulan'             => 'nullable|integer|min:0',
         ]);
 
-        if (!$request->filled('start_date')) {
-            $prevEnd = $dataTamu->end_date ? \Carbon\Carbon::parse($dataTamu->end_date) : now();
-            $effectiveStart = $prevEnd->isPast() ? now()->toDateString() : $prevEnd->toDateString();
-            $request->merge(['start_date' => $effectiveStart]);
+        try {
+            $updatedResult = DB::transaction(function () use ($product_kamar_kosan, $tamu, $request) {
+                $kamar = ProductKamarKosan::with(['priceKamar', 'productKosan'])
+                    ->where('id', $product_kamar_kosan)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $dataTamu = Tamu::where('id', $tamu)
+                    ->where('product_kamar_kosan_id', $kamar->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $prevEnd = $dataTamu->end_date ? \Carbon\Carbon::parse($dataTamu->end_date) : null;
+                $hasExplicitStart = $request->filled('start_date');
+                $isSeamlessExtension = !$hasExplicitStart && $prevEnd && !$prevEnd->isPast() && $dataTamu->status === 'approved';
+
+                $extensionStartDate = $hasExplicitStart
+                    ? $request->input('start_date')
+                    : ($isSeamlessExtension ? $prevEnd->toDateString() : now()->toDateString());
+
+                $extRequest = clone $request;
+                $extRequest->merge([
+                    'start_date' => $extensionStartDate,
+                    'start_time' => $request->input('start_time') ?: ($dataTamu->start_time ?: '12:00'),
+                ]);
+
+                $bookingDate = $this->processBookingDates->calculateBookingRange($kamar->id, $extRequest, $dataTamu->id);
+                if (isset($bookingDate['status']) && $bookingDate['status'] === false) {
+                    throw new \DomainException($bookingDate['message']);
+                }
+
+                $extensionPrice = $this->processBookingDates->calculateBookingPrice($kamar, $extRequest);
+
+                $data = [
+                    'name'           => strip_tags($request->input('name') ?: $dataTamu->name),
+                    'telp'           => strip_tags($request->input('telp') ?: $dataTamu->telp),
+                    'email'          => filter_var($request->input('email') ?: $dataTamu->email, FILTER_SANITIZE_EMAIL),
+                    'start_time'     => $extRequest->input('start_time'),
+                    'start_date'     => $isSeamlessExtension ? $dataTamu->start_date : $bookingDate['start'],
+                    'end_date'       => $bookingDate['end'],
+                    'payment_method' => $request->input('payment_method') ?: ($dataTamu->payment_method ?: 'cash'),
+                    'total_price'    => $isSeamlessExtension
+                        ? round((float) $dataTamu->total_price + $extensionPrice, 2)
+                        : $extensionPrice,
+                    'status'         => 'approved',
+                ];
+
+                if ($request->hasFile('proof_of_transfer') && $request->file('proof_of_transfer')->isValid()) {
+                    if ($dataTamu->proof_of_transfer && Storage::disk('local')->exists($dataTamu->proof_of_transfer)) {
+                        Storage::disk('local')->delete($dataTamu->proof_of_transfer);
+                    }
+                    $data['proof_of_transfer'] = $request->file('proof_of_transfer')->store('tamu/proof-of-transfer', 'local');
+                }
+
+                $dataTamu->update($data);
+
+                return [
+                    'name' => $dataTamu->name,
+                    'end'  => $bookingDate['end'],
+                ];
+            });
+        } catch (\DomainException $e) {
+            return back()->withInput()->with('failed', $e->getMessage());
         }
 
-        $bookingDate = $this->processBookingDates->calculateBookingRange($product_kamar_kosan, $request, $dataTamu->id);
-        if (isset($bookingDate['status']) && $bookingDate['status'] === false) {
-            return back()->withInput()->with('failed', $bookingDate['message']);
-        }
-
-        $kamar = ProductKamarKosan::with('priceKamar')->find($product_kamar_kosan);
-        $serverCalculatedPrice = $kamar ? $this->processBookingDates->calculateBookingPrice($kamar, $request) : $dataTamu->total_price;
-
-        $data = [
-            'name'           => strip_tags($request->input('name') ?: $dataTamu->name),
-            'telp'           => strip_tags($request->input('telp') ?: $dataTamu->telp),
-            'email'          => filter_var($request->input('email') ?: $dataTamu->email, FILTER_SANITIZE_EMAIL),
-            'start_time'     => $request->start_time ?: ($dataTamu->start_time ?: '12:00'),
-            'start_date'     => $bookingDate['start'],
-            'end_date'       => $bookingDate['end'],
-            'payment_method' => $request->payment_method ?: ($dataTamu->payment_method ?: 'cash'),
-            'total_price'    => $serverCalculatedPrice,
-        ];
-
-        if ($request->hasFile('proof_of_transfer') && $request->file('proof_of_transfer')->isValid()) {
-            if ($dataTamu->proof_of_transfer && Storage::disk('local')->exists($dataTamu->proof_of_transfer)) {
-                Storage::disk('local')->delete($dataTamu->proof_of_transfer);
-            }
-            $data['proof_of_transfer'] = $request->file('proof_of_transfer')->store('tamu/proof-of-transfer', 'local');
-        }
-
-        $dataTamu->update($data);
         $this->flushCaches($kosan);
 
-        $formattedEndDate = \Carbon\Carbon::parse($bookingDate['end'])->isoFormat('D MMMM Y');
-        return back()->with('success', "Masa sewa atas nama {$dataTamu->name} berhasil diperpanjang hingga {$formattedEndDate}.");
+        $formattedEndDate = \Carbon\Carbon::parse($updatedResult['end'])->isoFormat('D MMMM Y');
+        return back()->with('success', "Masa sewa atas nama {$updatedResult['name']} berhasil diperpanjang hingga {$formattedEndDate}.");
     }
 
     public function destroyTamuSingle($product_kamar_kosan, $tamu)

@@ -24,6 +24,44 @@
     <div class="container-fluid">
         @include('backend.dashboard.kosan.kamar.partials.alerts')
 
+        @php
+            $currentKosan = $kosan ?? \App\Models\ProductKosan::jumala();
+            $currentPpnVal = rtrim(rtrim(number_format($currentKosan->effective_ppn, 2, '.', ''), '0'), '.');
+            if ($currentPpnVal === '') { $currentPpnVal = '0'; }
+        @endphp
+
+        <div class="card mb-4">
+            <div class="card-body p-3 p-sm-4">
+                <form action="{{ route('admin.payment-methods.tax') }}" method="POST" class="row g-3 align-items-end">
+                    @csrf
+                    @method('PATCH')
+                    <div class="col-12 col-md-6">
+                        <h6 class="fw-bold text-dark mb-1">
+                            <i class="bi bi-percent me-1 text-gold"></i> Pengaturan Pajak / PPN Transaksi Sewa
+                        </h6>
+                        <p class="text-muted fs-8 mb-0">
+                            Otomatis diterapkan pada kalkulasi booking & ditampilkan di halaman penyewa. Isi <strong>0</strong> untuk harga all-in (bebas PPN).
+                        </p>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label for="tax-ppn-input" class="form-label fs-8 mb-1">Tarif PPN (%)</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" name="ppn_percentage" id="tax-ppn-input" class="form-control" min="0" max="100" step="0.01" value="{{ old('ppn_percentage', $currentPpnVal) }}" required>
+                            <span class="input-group-text">%</span>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 d-flex gap-2 justify-content-md-end">
+                        <button type="button" class="btn btn-sm btn-light border" onclick="document.getElementById('tax-ppn-input').value='0'">
+                            Set 0% (All-In)
+                        </button>
+                        <button type="submit" class="btn btn-sm btn-primary px-3">
+                            <i class="bi bi-check2-circle me-1"></i> Simpan Pajak
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <div class="card mb-4">
             <div class="card-header d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
                 <div class="d-flex align-items-center gap-2">
@@ -94,6 +132,8 @@
                                             <button type="button" class="btn btn-xs btn-light border p-1 rounded" data-bs-toggle="modal" data-bs-target="#modalViewQr{{ $item->id }}" title="Lihat Gambar QR">
                                                 <img src="{{ $item->qr_image_url }}" alt="QR" style="width: 22px; height: 22px; object-fit: contain;">
                                             </button>
+                                        @elseif($item->type === 'qris')
+                                            <span class="badge badge-subtle-warning fs-9" title="Unggah gambar barcode QRIS melalui tombol Edit">Belum Upload QR</span>
                                         @else
                                             <span class="text-muted fs-8">—</span>
                                         @endif

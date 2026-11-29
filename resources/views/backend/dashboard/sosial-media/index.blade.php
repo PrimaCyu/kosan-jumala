@@ -234,12 +234,35 @@
 </div>
 
 <script>
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function(ch) {
+            return ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            })[ch];
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", function() {
         const searchInput = document.getElementById('admin-search-sosial-media');
         const tbody = document.getElementById('sosial-media-tbody');
         let searchTimeout = null;
 
         if (searchInput && tbody) {
+            tbody.addEventListener('click', function(e) {
+                const trigger = e.target.closest('[data-bs-toggle="modal"]');
+                if (!trigger) return;
+                const targetSel = trigger.getAttribute('data-bs-target');
+                if (targetSel && !document.querySelector(targetSel)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.location.href = `{{ route('admin.sosial.media.index') }}?search=${encodeURIComponent(searchInput.value.trim())}`;
+                }
+            });
+
             searchInput.addEventListener('input', function() {
                 const query = this.value.trim();
 
@@ -267,6 +290,12 @@
                             `;
                         } else {
                             items.forEach((item, index) => {
+                                const safeId = parseInt(item.id, 10) || 0;
+                                const safeTitle = escapeHtml(item.title);
+                                const rawUrl = String(item.url || '').trim();
+                                const safeHref = /^https?:\/\//i.test(rawUrl) ? escapeHtml(rawUrl) : '#';
+                                const safeUrlText = escapeHtml(rawUrl);
+
                                 const tr = document.createElement('tr');
                                 tr.className = 'align-middle';
                                 tr.innerHTML = `
@@ -276,20 +305,20 @@
                                             <div class="property-icon-box p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                                                 <i class="bi bi-share fs-6"></i>
                                             </div>
-                                            <span class="table-cell-title">${item.title}</span>
+                                            <span class="table-cell-title">${safeTitle}</span>
                                         </div>
                                     </td>
                                     <td>
-                                        <a href="${item.url}" target="_blank" class="badge badge-subtle-primary text-decoration-none py-1 px-2 fs-8">
-                                            ${item.url} <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.65rem;"></i>
+                                        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="badge badge-subtle-primary text-decoration-none py-1 px-2 fs-8">
+                                            ${safeUrlText} <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.65rem;"></i>
                                         </a>
                                     </td>
                                     <td class="text-center">
                                         <div class="action-btn-group">
-                                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalEditSosialMedia${item.id}">
+                                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalEditSosialMedia${safeId}">
                                                 <i class="bi bi-pencil-square"></i> Edit
                                             </button>
-                                            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalDeleteSosialMedia${item.id}">
+                                            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalDeleteSosialMedia${safeId}">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </div>

@@ -1,4 +1,47 @@
+@php
+    $kamarList = collect($kamarList ?? []);
+    $kosanList = collect($kosanList ?? []);
+    $testimonis = collect($testimonis ?? []);
+    $property = $kosanList->first() ?? \App\Models\ProductKosan::jumala();
 
+    $propertyTitle = trim((string) ($property?->title ?? '')) ?: 'Jumala Living';
+    $propertyAddress = trim((string) ($property?->wilayah ?? '')) ?: 'Jl. Kenanga No. 3, Lowokwaru, Malang, Jawa Timur 65141';
+    $propertyDescriptionRaw = trim((string) ($property?->description ?? ''));
+    $propertyDescriptionHtml = !empty(trim(strip_tags($propertyDescriptionRaw)))
+        ? \App\Support\HtmlSanitizer::clean($propertyDescriptionRaw)
+        : null;
+
+    $ppnRate = $property ? $property->effective_ppn : 12.0;
+    $ppnLabel = rtrim(rtrim(number_format($ppnRate, 2, ',', ''), '0'), ',');
+    if ($ppnLabel === '') { $ppnLabel = '0'; }
+
+    $rawGmaps = trim((string) ($property?->gmaps ?? ''));
+    $defaultMapQuery = rawurlencode($propertyTitle . ' ' . $propertyAddress);
+    $mapsUrl = 'https://www.google.com/maps/search/?api=1&query=' . $defaultMapQuery;
+    $mapsEmbedUrl = 'https://www.google.com/maps?q=' . $defaultMapQuery . '&output=embed';
+
+    if ($rawGmaps !== '') {
+        if (preg_match('/src\s*=\s*["\'](https:\/\/(?:www\.)?google\.com\/maps\/embed[^"\']+)["\']/i', $rawGmaps, $embedMatch)) {
+            $mapsEmbedUrl = $embedMatch[1];
+        } elseif (preg_match('/^https:\/\/(?:www\.)?google\.com\/maps\/embed/i', $rawGmaps) && filter_var($rawGmaps, FILTER_VALIDATE_URL)) {
+            $mapsEmbedUrl = $rawGmaps;
+        } elseif (filter_var($rawGmaps, FILTER_VALIDATE_URL) && preg_match('/^https?:\/\//i', $rawGmaps)) {
+            $mapsUrl = $rawGmaps;
+            $parsedParts = parse_url($rawGmaps);
+            $parsedQuery = [];
+            if (!empty($parsedParts['query'])) {
+                parse_str($parsedParts['query'], $parsedQuery);
+            }
+            if (!empty($parsedQuery['q'])) {
+                $mapsEmbedUrl = 'https://www.google.com/maps?q=' . rawurlencode((string) $parsedQuery['q']) . '&output=embed';
+            } elseif (!empty($parsedQuery['query'])) {
+                $mapsEmbedUrl = 'https://www.google.com/maps?q=' . rawurlencode((string) $parsedQuery['query']) . '&output=embed';
+            } elseif (preg_match('/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/', $rawGmaps, $coordMatch)) {
+                $mapsEmbedUrl = 'https://www.google.com/maps?q=' . rawurlencode($coordMatch[1] . ',' . $coordMatch[2]) . '&output=embed';
+            }
+        }
+    }
+@endphp
 <!DOCTYPE html>
 <html lang="id" class="scroll-smooth">
 <head>
@@ -6,14 +49,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#3B2314">
 
-    <title>Jumala Living | Premium Female Residence Malang</title>
+    <title>{{ $propertyTitle }} | Premium Female Residence Malang</title>
 
-    <meta name="description" content="Jumala Living merupakan hunian kos khusus putri di Lowokwaru, Malang, dengan pilihan kamar dan fasilitas untuk kenyamanan tinggal.">
-    <meta name="keywords" content="kos putri Malang, hunian putri Lowokwaru, Jumala Living, kost Malang">
+    <meta name="description" content="{{ $propertyTitle }} merupakan hunian kos khusus putri di {{ $propertyAddress }}, dengan pilihan kamar dan fasilitas untuk kenyamanan tinggal.">
+    <meta name="keywords" content="kos putri Malang, hunian putri Lowokwaru, {{ $propertyTitle }}, kost Malang">
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ url('/') }}">
-    <meta property="og:title" content="Jumala Living | Premium Female Residence Malang">
-    <meta property="og:description" content="Hunian kos khusus putri di Lowokwaru, Malang.">
+    <meta property="og:title" content="{{ $propertyTitle }} | Premium Female Residence Malang">
+    <meta property="og:description" content="Hunian kos khusus putri di {{ $propertyAddress }}.">
     <meta property="og:image" content="{{ asset('logo.jpeg') }}">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -311,17 +354,12 @@
         @include('frontend.navbar')
 
     @php
-            $kamarList = collect($kamarList ?? []);
-            $kosanList = collect($kosanList ?? []);
-            $testimonis = collect($testimonis ?? []);
-            $property = $kosanList->first();
-
         $propertyImage = null;
 
-            $propertyImageModel = $property?->productImageKosan?->first();
-            $propertyImagePath = trim((string) ($propertyImageModel?->image ?? ''));
-            if ($propertyImagePath !== '') {
-                $propertyImage = asset('storage/' . $propertyImagePath);
+        $propertyImageModel = $property?->productImageKosan?->first();
+        $propertyImagePath = trim((string) ($propertyImageModel?->image ?? ''));
+        if ($propertyImagePath !== '') {
+            $propertyImage = asset('storage/' . $propertyImagePath);
         }
 
         $heroImage = $propertyImage ?: asset('logo.jpeg');
@@ -352,15 +390,8 @@
         }
 
         $waUrl = 'https://wa.me/' . $waNumber . '?text=' . rawurlencode(
-            'Halo Admin Jumala Living, saya tertarik untuk menanyakan pilihan kamar dan reservasi.'
+            'Halo Admin ' . $propertyTitle . ', saya tertarik untuk menanyakan pilihan kamar dan reservasi.'
         );
-
-        $propertyMapsUrl = (string) ($property?->gmaps ?? '');
-        $mapsUrl = ($propertyMapsUrl !== '' && filter_var($propertyMapsUrl, FILTER_VALIDATE_URL))
-            ? $propertyMapsUrl
-            : ('https://www.google.com/maps/search/?api=1&query=' . rawurlencode(
-                'Jumala Living Jl. Kenanga No. 3, Lowokwaru, Malang, Jawa Timur 65141'
-            ));
 
         $roomFacilities = collect();
         $propertyFacilities = collect();
@@ -437,7 +468,7 @@
 
                             <span>
                                 <i class="fa-solid fa-location-dot text-[#C9A45C] mr-2"></i>
-                                Lowokwaru, Malang
+                                {{ \Illuminate\Support\Str::limit($propertyAddress, 45) }}
                             </span>
 
                             <span>
@@ -517,7 +548,7 @@
                                     </p>
 
                                     <p class="text-sm font-bold text-[#3B2314]">
-                                        Jumala Living
+                                        {{ $propertyTitle }}
                                     </p>
                                 </div>
 
@@ -678,7 +709,7 @@
                         </p>
 
                         <p class="text-sm font-bold mt-1">
-                            Jl. Kenanga No. 3, Lowokwaru, Malang
+                            {{ $propertyAddress }}
                         </p>
 
                     </div>
@@ -689,7 +720,7 @@
 
                     <div class="flex items-center gap-3 text-[#C9A45C] text-xs font-bold uppercase tracking-[.22em]">
                         <span class="jl-accent-line"></span>
-                        Tentang Jumala Living
+                        Tentang {{ $propertyTitle }}
                     </div>
 
                     <h2 class="jl-serif jl-section-title text-3xl sm:text-5xl mt-4">
@@ -697,19 +728,25 @@
                         <span class="text-[#C9A45C] italic">Tempat Tinggal.</span>
                     </h2>
 
-                    <p class="mt-6 text-sm sm:text-base leading-8 text-[#8E7B6D]">
-                        Jumala Living merupakan hunian kos khusus putri yang menghadirkan lingkungan nyaman, privat, dan mendukung aktivitas sehari-hari.
-                    </p>
+                    @if($propertyDescriptionHtml)
+                        <div class="mt-6 text-sm sm:text-base leading-8 text-[#8E7B6D] space-y-4">
+                            {!! $propertyDescriptionHtml !!}
+                        </div>
+                    @else
+                        <p class="mt-6 text-sm sm:text-base leading-8 text-[#8E7B6D]">
+                            {{ $propertyTitle }} merupakan hunian kos khusus putri yang menghadirkan lingkungan nyaman, privat, dan mendukung aktivitas sehari-hari.
+                        </p>
 
-                    <p class="mt-4 text-sm sm:text-base leading-8 text-[#8E7B6D]">
-                        Dengan pilihan kamar dan fasilitas yang beragam, kami ingin memberikan pengalaman tinggal yang lebih menyenangkan.
-                    </p>
+                        <p class="mt-4 text-sm sm:text-base leading-8 text-[#8E7B6D]">
+                            Dengan pilihan kamar dan fasilitas yang beragam, kami ingin memberikan pengalaman tinggal yang lebih menyenangkan.
+                        </p>
+                    @endif
 
                     <div class="mt-6 p-4 rounded-xl bg-[#D99AA8]/15 border-l-4 border-[#D99AA8]">
 
                         <p class="text-sm font-semibold leading-7">
                             <i class="fa-solid fa-location-dot text-[#C9A45C] mr-2"></i>
-                            Jumala Living Jl. Kenanga No. 3, Lowokwaru, Kec. Lowokwaru, Malang, Jawa Timur 65141.
+                            {{ $propertyTitle }} &mdash; {{ $propertyAddress }}
                         </p>
 
                     </div>
@@ -741,6 +778,17 @@
                 </div>
 
             </div>
+
+            @if($property && $property->has_video && $property->video_embed)
+                <div class="mt-12">
+                    @include('frontend.partials._video_player', [
+                        'videoEmbed' => $property->video_embed,
+                        'eyebrow'    => 'Video Tour Hunian',
+                        'heading'    => 'Tur Video ' . $propertyTitle,
+                        'subtitle'   => 'Lihat suasana asli bangunan, area bersama, dan lingkungan ' . $propertyTitle . '.',
+                    ])
+                </div>
+            @endif
 
         </section>
 
@@ -1021,6 +1069,10 @@
                                             <span class="text-xs font-normal text-[#8E7B6D]">
                                                 / bulan
                                             </span>
+                                        </p>
+
+                                        <p class="text-[11px] text-[#8E7B6D] mt-0.5">
+                                            {{ $ppnRate > 0 ? 'Belum termasuk PPN ' . $ppnLabel . '%' : 'Harga all-in (bebas PPN)' }}
                                         </p>
 
                                     @elseif($kamar->priceKamar->isNotEmpty())
@@ -1405,11 +1457,11 @@
                     </div>
 
                     <h2 class="jl-serif text-3xl mt-4">
-                        Jumala Living
+                        {{ $propertyTitle }}
                     </h2>
 
                     <p class="text-sm leading-8 text-[#8E7B6D] mt-5">
-                        Jl. Kenanga No. 3, Lowokwaru, Kec. Lowokwaru, Malang, Jawa Timur 65141.
+                        {{ $propertyAddress }}
                     </p>
 
                     <div class="flex flex-col sm:flex-row gap-3 mt-7">
@@ -1441,8 +1493,8 @@
                 <div class="min-h-[360px] rounded-2xl overflow-hidden border border-[#E9DDD2] bg-[#E9DDD2]">
 
                     <iframe
-                        title="Peta Jumala Living"
-                        src="https://www.google.com/maps?q={{ rawurlencode('Jumala Living Jl. Kenanga No. 3 Lowokwaru Malang Jawa Timur 65141') }}&output=embed"
+                        title="Peta {{ $propertyTitle }}"
+                        src="{{ $mapsEmbedUrl }}"
                         class="w-full h-full min-h-[360px]"
                         loading="lazy"
                         referrerpolicy="no-referrer-when-downgrade"

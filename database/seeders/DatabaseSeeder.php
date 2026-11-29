@@ -27,6 +27,9 @@ class DatabaseSeeder extends Seeder
 
         ProductKosan::jumala();
 
-        $this->call(PaymentMethodSeeder::class);
+        $this->call([
+            PaymentMethodSeeder::class,
+            KamarKosanSeeder::class,
+        ]);
     }
 }

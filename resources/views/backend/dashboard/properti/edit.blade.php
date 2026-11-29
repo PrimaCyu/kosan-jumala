@@ -71,6 +71,33 @@
                   <input type="text" name="gmaps" id="gmaps" class="form-control" value="{{ old('gmaps', $kosan->gmaps) }}" placeholder="https://maps.google.com/...">
                 </div>
                 <div class="col-12">
+                  <label for="ppn_percentage" class="form-label d-flex align-items-center gap-2">
+                    <span>Pajak / PPN Sewa (%)</span>
+                    @if(!auth()->user()->isSuperAdmin())
+                      <span class="badge badge-subtle-secondary fs-9">Hanya Super Admin</span>
+                    @endif
+                  </label>
+                  @php
+                    $ppnFormVal = old('ppn_percentage', rtrim(rtrim(number_format($kosan->effective_ppn, 2, '.', ''), '0'), '.'));
+                    if ($ppnFormVal === '') { $ppnFormVal = '0'; }
+                  @endphp
+                  <div class="input-group">
+                    <input
+                      type="number"
+                      name="ppn_percentage"
+                      id="ppn_percentage"
+                      class="form-control"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value="{{ $ppnFormVal }}"
+                      {{ auth()->user()->isSuperAdmin() ? '' : 'readonly' }}
+                    >
+                    <span class="input-group-text">%</span>
+                  </div>
+                  <div class="form-text fs-8">Isi <code>0</code> untuk harga all-in (tanpa pajak tambahan), atau misal <code>11</code> / <code>12</code> untuk menambahkan PPN otomatis saat booking.</div>
+                </div>
+                <div class="col-12">
                   <label for="description" class="form-label">Deskripsi Hunian</label>
                   <textarea name="description" id="description" class="form-control summernote-editor" rows="4">{{ old('description', $kosan->description) }}</textarea>
                 </div>
