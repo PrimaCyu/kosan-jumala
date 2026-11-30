@@ -166,7 +166,19 @@
                         </div>
                       @endif
                       @if($yearly)
-                        <div class="fs-9 text-muted">Rp {{ number_format((float) $yearly->price, 0, ',', '.') }}/thn</div>
+                        @php
+                          $rawYearly = (float) $yearly->price;
+                          $yDisc = (float) ($yearly->discount ?? 0);
+                          $netYearly = ($rawYearly > 0 && $yDisc > 0)
+                              ? ($yDisc <= 100 ? max(0, $rawYearly * (1 - $yDisc / 100)) : max(0, $rawYearly - $yDisc))
+                              : $rawYearly;
+                        @endphp
+                        <div class="fs-9 text-muted">
+                          Rp {{ number_format($netYearly, 0, ',', '.') }}/thn
+                          @if($yDisc > 0)
+                            <span class="text-success fw-semibold">(-{{ round($yDisc) }}%)</span>
+                          @endif
+                        </div>
                       @endif
                     @else
                       <span class="badge badge-subtle-secondary">Belum diatur</span>

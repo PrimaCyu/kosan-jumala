@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\PaymentMethod;
 use App\Models\PriceKamar;
+use App\Models\ProductKamarImageKosan;
 use App\Models\ProductKamarKosan;
 use App\Models\ProductKosan;
 use App\Models\Tamu;
@@ -13,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -609,5 +611,174 @@ class ComprehensiveSystemTest extends TestCase
             'proof_of_transfer' => UploadedFile::fake()->image('bukti.jpg'),
         ]);
         $postRes->assertSessionHas('failed');
+    }
+
+    public function test_rejected_booking_displays_rejected_status_and_reason_on_eticket_and_pdf(): void
+    {
+        $tamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Putri Maharani',
+            'email'                  => 'putrireject@example.com',
+            'telp'                   => '081222333444',
+            'start_date'             => now()->addDays(3)->format('Y-m-d'),
+            'end_date'               => now()->addDays(33)->format('Y-m-d'),
+            'start_time'             => '13:00',
+            'payment_method'         => 'transfer',
+            'total_price'            => 1008000,
+            'status'                 => 'reject',
+            'rejection_reason'       => 'Nominal bukti transfer belum sesuai.',
+        ]);
+
+        $ticketRes = $this->get(route('booking.success', $tamu->access_token));
+        $ticketRes->assertStatus(200);
+        $ticketRes->assertSee('Ditolak / Batal');
+        $ticketRes->assertSee('DITOLAK / DIBATALKAN');
+        $ticketRes->assertSee('Nominal bukti transfer belum sesuai.');
+        $ticketRes->assertDontSee('MENUNGGU VERIFIKASI');
+
+        $pdfHtml = view('pdf.booking_invoice', ['tamu' => $tamu->load('productKamarKosan.productKosan')])->render();
+        $this->assertStringContainsString('DITOLAK', $pdfHtml);
+        $this->assertStringContainsString('Nominal bukti transfer belum sesuai.', $pdfHtml);
+
+        $this->get(route('booking.download.invoice', $tamu->access_token))->assertStatus(200);
+    }
+
+    public function test_soft_deleting_room_preserves_images_and_tamu_room_relationship(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        Storage::disk('public')->put('kosan/kamar/preserve_test.jpg', 'fake-image-bytes');
+        ProductKamarImageKosan::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'image'                  => 'kosan/kamar/preserve_test.jpg',
+        ]);
+
+        $tamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Alumni Penyewa',
+            'email'                  => 'alumni@example.com',
+            'telp'                   => '081333444555',
+            'start_date'             => now()->subMonths(2)->format('Y-m-d'),
+            'end_date'               => now()->subMonth()->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 950000,
+            'status'                 => 'approved',
+        ]);
+
+        $this->delete(route('admin.kamar.destroy', $this->kamarA->id))
+            ->assertRedirect(route('admin.kamar.index'));
+
+        $this->assertSoftDeleted('product_kamar_kosans', ['id' => $this->kamarA->id]);
+        Storage::disk('public')->assertExists('kosan/kamar/preserve_test.jpg');
+
+        $tamuFresh = Tamu::with('productKamarKosan')->find($tamu->id);
+        $this->assertNotNull($tamuFresh->productKamarKosan);
+        $this->assertEquals('Kamar 101 Deluxe', $tamuFresh->productKamarKosan->room);
+    }
+
+    public function test_first_available_date_does_not_skip_open_gap_before_distant_future_booking(): void
+    {
+        $currentEnd = now()->addDays(10)->format('Y-m-d');
+        $expectedFirstAvailable = now()->addDays(11)->format('Y-m-d');
+
+        Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Penghuni Sekarang',
+            'email'                  => 'nowtenant@example.com',
+            'telp'                   => '081444555666',
+            'start_date'             => now()->subDays(5)->format('Y-m-d'),
+            'end_date'               => $currentEnd,
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1000000,
+            'status'                 => 'approved',
+        ]);
+
+        Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Penghuni Masa Depan',
+            'email'                  => 'futuretenant@example.com',
+            'telp'                   => '081444555777',
+            'start_date'             => now()->addMonths(4)->format('Y-m-d'),
+            'end_date'               => now()->addMonths(5)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1000000,
+            'status'                 => 'approved',
+        ]);
+
+        $res = $this->get(route('form.booking.kamar', $this->kamarA->id));
+        $res->assertStatus(200);
+        $res->assertViewHas('isTodayBooked', true);
+        $res->assertViewHas('latestBookedEnd', $currentEnd);
+        $res->assertViewHas('firstAvailableDate', $expectedFirstAvailable);
+    }
+
+    public function test_detail_kamar_syncs_discounted_price_and_future_booking_cta_when_occupied(): void
+    {
+        $kamarB = ProductKamarKosan::create([
+            'product_kosan_id'    => $this->kosan->id,
+            'room'                => 'Kamar 102 Superior',
+            'tipe_kamar'          => 'Superior',
+            'luas_kamar'          => '3x3.5 m',
+            'lantai'              => 'Lantai 1',
+            'status_ketersediaan' => 'tersedia',
+            'cumulative_discount' => 20,
+            'views'               => 0,
+        ]);
+
+        PriceKamar::create([
+            'product_kamar_kosan_id' => $kamarB->id,
+            'kategori'               => 'bulan',
+            'price'                  => 1000000,
+            'discount'               => 20,
+        ]);
+
+        // Kamar A terisi aktif (tarif Rp 1.000.000 - 10% = Rp 900.000)
+        Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Penghuni Kamar A',
+            'email'                  => 'penghunia@example.com',
+            'telp'                   => '081555666777',
+            'start_date'             => now()->subDays(3)->format('Y-m-d'),
+            'end_date'               => now()->addDays(20)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 900000,
+            'status'                 => 'approved',
+        ]);
+
+        $detailRes = $this->get(route('kamar.detail', $this->kamarA->id));
+        $detailRes->assertStatus(200);
+        $detailRes->assertSee('Booking Periode Berikutnya');
+        // Sibling room Kamar 102 Superior (diskon 20% -> Rp 800.000)
+        $detailRes->assertSee('Rp 800.000');
+        // Active room discounted price (Rp 900.000)
+        $detailRes->assertSee('Rp 900.000');
+    }
+
+    public function test_approve_booking_is_idempotent_and_prevents_duplicate_processing(): void
+    {
+        Mail::fake();
+        $this->actingAs($this->superAdmin);
+
+        $booking = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Calon Penghuni Idempoten',
+            'email'                  => 'idempoten@example.com',
+            'telp'                   => '081666777888',
+            'start_date'             => now()->addDays(2)->format('Y-m-d'),
+            'end_date'               => now()->addDays(32)->format('Y-m-d'),
+            'start_time'             => '10:00',
+            'payment_method'         => 'transfer',
+            'total_price'            => 1008000,
+            'status'                 => 'pending',
+        ]);
+
+        $this->put(route('admin.booking.approve', $booking->id))->assertSessionHas('success');
+        $this->put(route('admin.booking.approve', $booking->id))->assertSessionHas('success');
+
+        Mail::assertSent(\App\Mail\BookingApprovedMail::class, 1);
     }
 }

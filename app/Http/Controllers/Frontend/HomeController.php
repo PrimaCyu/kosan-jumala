@@ -154,7 +154,6 @@ class HomeController extends Controller
         }
 
         $bookedRanges = [];
-        $latestBookedEnd = null;
         if ($kamar && $kamar->tamu) {
             foreach ($kamar->tamu as $t) {
                 $isStalePending = ($t->status === 'pending' && $t->created_at && $t->created_at->lt(now()->subHours(2)));
@@ -165,26 +164,31 @@ class HomeController extends Controller
                         'from' => $sDate,
                         'to'   => $eDate,
                     ];
-                    if (!$latestBookedEnd || $eDate > $latestBookedEnd) {
-                        $latestBookedEnd = $eDate;
-                    }
                 }
             }
         }
 
+        usort($bookedRanges, fn($a, $b) => strcmp($a['from'], $b['from']));
+
         $todayStr = now()->format('Y-m-d');
+        $candidateDate = $todayStr;
         $isTodayBooked = false;
+        $activeBlockEnd = null;
+
         foreach ($bookedRanges as $r) {
-            if ($todayStr >= $r['from'] && $todayStr <= $r['to']) {
+            if ($candidateDate >= $r['from'] && $candidateDate <= $r['to']) {
                 $isTodayBooked = true;
+                if (!$activeBlockEnd || $r['to'] > $activeBlockEnd) {
+                    $activeBlockEnd = $r['to'];
+                }
+                $candidateDate = \Carbon\Carbon::parse($activeBlockEnd)->addDay()->format('Y-m-d');
+            } elseif ($r['from'] > $candidateDate) {
                 break;
             }
         }
 
-        $firstAvailableDate = $todayStr;
-        if ($isTodayBooked && $latestBookedEnd) {
-            $firstAvailableDate = \Carbon\Carbon::parse($latestBookedEnd)->addDay()->format('Y-m-d');
-        }
+        $firstAvailableDate = $isTodayBooked ? $candidateDate : $todayStr;
+        $latestBookedEnd = $activeBlockEnd;
 
         $paymentMethods = PaymentMethod::where('is_active', true)
             ->orderBy('sort_order', 'asc')

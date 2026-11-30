@@ -19,8 +19,15 @@
 
     $yearlySavings = 0;
     if ($monthlyPriceObj && $yearlyPriceObj) {
-        $totalMonthlyForYear = $monthlyPriceObj->price * 12;
-        $yearlySavings = max(0, $totalMonthlyForYear - $yearlyPriceObj->price);
+        $mBase = (float) $monthlyPriceObj->price;
+        $mDisc = (float) ($monthlyPriceObj->discount > 0 ? $monthlyPriceObj->discount : ($kamar->cumulative_discount ?? 0));
+        $mNet  = $mDisc > 0 ? ($mDisc <= 100 ? max(0, round($mBase * (1 - $mDisc / 100))) : max(0, $mBase - $mDisc)) : $mBase;
+
+        $yBase = (float) $yearlyPriceObj->price;
+        $yDisc = (float) ($yearlyPriceObj->discount ?? 0);
+        $yNet  = $yDisc > 0 ? ($yDisc <= 100 ? max(0, round($yBase * (1 - $yDisc / 100))) : max(0, $yBase - $yDisc)) : $yBase;
+
+        $yearlySavings = max(0, ($mNet * 12) - $yNet);
     }
 
     $roomStatus = $kamar->room_status ?? 'kosong';
@@ -156,12 +163,20 @@
     <div class="pt-2 space-y-2">
         @if($isOccupied)
             <a 
+                href="{{ route('form.booking.kamar', $kamar->id) }}" 
+                class="shine w-full py-3.5 px-4 bg-[#3B2314] hover:bg-[#D99AA8] hover:text-[#3B2314] text-[#FFF8F1] font-black rounded-2xl transition-all shadow-md flex items-center justify-center gap-2 active:scale-95 text-xs sm:text-sm text-center"
+            >
+                <i class="fa-solid fa-calendar-check text-[#C9A45C]"></i>
+                <span>Booking Periode Berikutnya</span>
+            </a>
+
+            <a 
                 href="{{ $kamarWaUrl }}" 
                 target="_blank" 
                 rel="noopener noreferrer" 
-                class="w-full py-3.5 px-4 bg-[#C9A45C] hover:bg-[#3B2314] text-[#FFF8F1] font-black rounded-2xl transition-all shadow-md hover:shadow-md flex items-center justify-center gap-2 active:scale-95 text-xs sm:text-sm text-center"
+                class="w-full py-3 px-4 bg-[#C9A45C] hover:bg-[#3B2314] text-[#FFF8F1] font-black rounded-2xl transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 text-xs text-center"
             >
-                <i class="fa-brands fa-whatsapp text-lg"></i>
+                <i class="fa-brands fa-whatsapp text-base"></i>
                 <span>Masuk Waiting List via WA</span>
             </a>
 

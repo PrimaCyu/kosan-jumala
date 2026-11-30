@@ -387,9 +387,19 @@
     // Sibling rooms in the same kos
     $siblingRooms = collect($productKosan?->productKamarKosan ?? []);
 
-    // Monthly price
+    // Monthly price (net after discount) + PPN rate
     $monthlyPriceObj = $kamar?->monthly_price;
-    $monthlyPriceVal = $monthlyPriceObj?->price;
+    $monthlyRawVal = $monthlyPriceObj ? (float) $monthlyPriceObj->price : null;
+    $monthlyDiscVal = $monthlyPriceObj
+        ? ((float) $monthlyPriceObj->discount > 0 ? (float) $monthlyPriceObj->discount : (float) ($kamar->cumulative_discount ?? 0))
+        : 0;
+    $monthlyPriceVal = ($monthlyRawVal && $monthlyRawVal > 0)
+        ? ($monthlyDiscVal > 0
+            ? ($monthlyDiscVal <= 100 ? max(0, round($monthlyRawVal * (1 - $monthlyDiscVal / 100))) : max(0, $monthlyRawVal - $monthlyDiscVal))
+            : $monthlyRawVal)
+        : null;
+    $detailPpnRate = $productKosan ? $productKosan->effective_ppn : \App\Models\ProductKosan::jumala()->effective_ppn;
+    $detailPpnLabel = rtrim(rtrim(number_format($detailPpnRate, 2, ',', ''), '0'), ',') ?: '0';
   @endphp
 
 
@@ -791,13 +801,22 @@
           @if($isOccupied)
 
             <a
+              href="{{ route('form.booking.kamar', $kamar->id) }}"
+              class="shine w-full sm:min-w-[215px] py-4 px-6 bg-[#3B2314] hover:bg-[#D99AA8] hover:text-[#3B2314] text-[#FFF8F1] text-xs sm:text-sm font-extrabold rounded-2xl transition-all shadow-lg text-center flex items-center justify-center gap-2.5 active:scale-[.98]">
+
+              <i class="fa-solid fa-calendar-check text-[#C9A45C]"></i>
+              <span>Booking Periode Berikutnya</span>
+
+            </a>
+
+            <a
               href="{{ $waUrl }}"
               target="_blank"
               rel="noopener noreferrer"
-              class="shine w-full sm:min-w-[210px] py-4 px-6 bg-[#C9A45C] hover:bg-[#3B2314] text-[#FFF8F1] text-xs sm:text-sm font-extrabold rounded-2xl transition-all shadow-lg text-center flex items-center justify-center gap-2.5 active:scale-[.98]">
+              class="shine w-full sm:min-w-[200px] py-4 px-6 bg-[#C9A45C] hover:bg-[#3B2314] text-[#FFF8F1] text-xs sm:text-sm font-extrabold rounded-2xl transition-all shadow-lg text-center flex items-center justify-center gap-2.5 active:scale-[.98]">
 
               <i class="fa-brands fa-whatsapp text-lg"></i>
-              <span>Daftar Waiting List via WA</span>
+              <span>Waiting List via WA</span>
 
             </a>
 
@@ -891,7 +910,15 @@
 
               $sibPriceObj = $sibKamar->priceKamar->first(fn($p) => strtolower((string) ($p->kategori ?? '')) === 'bulan');
 
-              $sibPriceVal = $sibPriceObj ? $sibPriceObj->price : null;
+              $sibRawVal = $sibPriceObj ? (float) $sibPriceObj->price : null;
+              $sibDiscVal = $sibPriceObj
+                ? ((float) $sibPriceObj->discount > 0 ? (float) $sibPriceObj->discount : (float) ($sibKamar->cumulative_discount ?? 0))
+                : 0;
+              $sibPriceVal = ($sibRawVal && $sibRawVal > 0)
+                ? ($sibDiscVal > 0
+                    ? ($sibDiscVal <= 100 ? max(0, round($sibRawVal * (1 - $sibDiscVal / 100))) : max(0, $sibRawVal - $sibDiscVal))
+                    : $sibRawVal)
+                : null;
 
             @endphp
 
@@ -964,6 +991,17 @@
                       </span>
 
                       @if($sibPriceVal)
+
+                        @if($sibDiscVal > 0 && $sibRawVal)
+                          <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] line-through text-[#8E7B6D]">
+                              Rp {{ number_format($sibRawVal, 0, ',', '.') }}
+                            </span>
+                            <span class="text-[9px] font-black text-[#D99AA8] bg-[#D99AA8]/15 px-1.5 py-0.5 rounded-full">
+                              -{{ round($sibDiscVal) }}%
+                            </span>
+                          </div>
+                        @endif
 
                         <span class="text-sm font-black text-[#D99AA8]">
                           Rp {{ number_format($sibPriceVal, 0, ',', '.') }}
@@ -1064,7 +1102,13 @@
         </div>
 
 
-        <div class="flex items-baseline gap-1">
+        <div class="flex items-baseline gap-1.5 flex-wrap">
+
+          @if($monthlyPriceVal && $monthlyDiscVal > 0 && $monthlyRawVal)
+            <span class="text-[11px] line-through text-[#8E7B6D]">
+              Rp {{ number_format($monthlyRawVal, 0, ',', '.') }}
+            </span>
+          @endif
 
           <span class="text-base sm:text-lg font-black text-[#D99AA8]">
 
@@ -1091,13 +1135,22 @@
         @if($isOccupied)
 
           <a
+            href="{{ route('form.booking.kamar', $kamar->id) }}"
+            class="shine px-3.5 py-2.5 bg-[#3B2314] hover:bg-[#D99AA8] hover:text-[#3B2314] text-[#FFF8F1] font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center gap-1.5 shrink-0">
+
+            <span>Booking Nanti</span>
+            <i class="fa-solid fa-arrow-right text-[10px]"></i>
+
+          </a>
+
+          <a
             href="{{ $waUrl }}"
             target="_blank"
             rel="noopener noreferrer"
-            class="shine px-4 py-2.5 bg-[#3B2314] hover:bg-[#D99AA8] hover:text-[#3B2314] text-[#FFF8F1] font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center gap-1.5 shrink-0">
+            aria-label="Waiting List WhatsApp"
+            class="px-3 py-2.5 bg-[#C9A45C] text-[#FFF8F1] font-black text-xs rounded-xl shadow-md active:scale-95 flex items-center justify-center shrink-0">
 
-            <span>Waiting List</span>
-            <i class="fa-solid fa-arrow-right text-[10px]"></i>
+            <i class="fa-brands fa-whatsapp text-sm"></i>
 
           </a>
 

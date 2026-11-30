@@ -251,6 +251,18 @@
         const tbody = document.getElementById('sosial-media-tbody');
         let searchTimeout = null;
 
+        const urlParams = new URLSearchParams(window.location.search);
+        const modalToOpen = urlParams.get('open_modal');
+        if (modalToOpen && /^modal(Edit|Delete)SosialMedia\d+$/.test(modalToOpen)) {
+            const targetModalEl = document.getElementById(modalToOpen);
+            if (targetModalEl && window.bootstrap && window.bootstrap.Modal) {
+                new window.bootstrap.Modal(targetModalEl).show();
+                urlParams.delete('open_modal');
+                const cleanQs = urlParams.toString();
+                window.history.replaceState({}, '', window.location.pathname + (cleanQs ? '?' + cleanQs : ''));
+            }
+        }
+
         if (searchInput && tbody) {
             tbody.addEventListener('click', function(e) {
                 const trigger = e.target.closest('[data-bs-toggle="modal"]');
@@ -259,7 +271,8 @@
                 if (targetSel && !document.querySelector(targetSel)) {
                     e.preventDefault();
                     e.stopPropagation();
-                    window.location.href = `{{ route('admin.sosial.media.index') }}?search=${encodeURIComponent(searchInput.value.trim())}`;
+                    const modalId = targetSel.replace(/^#/, '');
+                    window.location.href = `{{ route('admin.sosial.media.index') }}?search=${encodeURIComponent(searchInput.value.trim())}&open_modal=${encodeURIComponent(modalId)}`;
                 }
             });
 

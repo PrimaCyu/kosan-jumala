@@ -77,20 +77,68 @@
 
     <!-- SUCCESS HERO HEADER -->
     <div class="text-center mb-8">
-      <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-[#C9A45C]/10 text-[#C9A45C] border-2 border-[#C9A45C]/80 shadow-lg shadow-sm mb-4 animate-bounce">
-        <i class="fa-solid fa-check text-2xl sm:text-3xl"></i>
-      </div>
+      @if($tamu->status === 'approved')
+        <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-[#C9A45C]/15 text-[#C9A45C] border-2 border-[#C9A45C]/80 shadow-lg mb-4">
+          <i class="fa-solid fa-check text-2xl sm:text-3xl"></i>
+        </div>
 
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A45C]/10 text-[#C9A45C] text-xs font-black uppercase tracking-wider mb-2">
-        <i class="fa-solid fa-shield-check"></i> Reservasi Berhasil Diajukan
-      </div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A45C]/15 text-[#C9A45C] text-xs font-black uppercase tracking-wider mb-2">
+          <i class="fa-solid fa-circle-check"></i> Reservasi Terkonfirmasi
+        </div>
 
-      <h1 class="text-2xl sm:text-4xl font-black text-[#3B2314] tracking-tight">
-        Bukti Reservasi & e-Ticket
-      </h1>
-      <p class="text-xs sm:text-sm text-[#8E7B6D] mt-2 max-w-md mx-auto leading-relaxed">
-        Terima kasih, <strong>{{ $tamu->name }}</strong>! Rincian pemesanan Anda telah tersimpan rapi dalam sistem kami.
-      </p>
+        <h1 class="text-2xl sm:text-4xl font-black text-[#3B2314] tracking-tight">
+          Bukti Reservasi & e-Ticket
+        </h1>
+        <p class="text-xs sm:text-sm text-[#8E7B6D] mt-2 max-w-md mx-auto leading-relaxed">
+          Selamat, <strong>{{ $tamu->name }}</strong>! Reservasi Anda telah disetujui dan siap digunakan untuk check-in.
+        </p>
+      @elseif($tamu->status === 'reject')
+        <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-[#D99AA8]/15 text-[#C95B72] border-2 border-[#D99AA8] shadow-lg mb-4">
+          <i class="fa-solid fa-circle-xmark text-2xl sm:text-3xl"></i>
+        </div>
+
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D99AA8]/20 text-[#C95B72] text-xs font-black uppercase tracking-wider mb-2">
+          <i class="fa-solid fa-ban"></i> Reservasi Ditolak / Dibatalkan
+        </div>
+
+        <h1 class="text-2xl sm:text-4xl font-black text-[#3B2314] tracking-tight">
+          Status Permohonan Reservasi
+        </h1>
+        <p class="text-xs sm:text-sm text-[#8E7B6D] mt-2 max-w-md mx-auto leading-relaxed">
+          Halo <strong>{{ $tamu->name }}</strong>, mohon maaf permohonan reservasi Anda saat ini berstatus <strong>Ditolak / Dibatalkan</strong>.
+        </p>
+
+        <div class="mt-5 max-w-xl mx-auto p-4 rounded-2xl bg-[#FFFCF8] border border-[#D99AA8] text-left shadow-sm">
+          <div class="flex items-start gap-3">
+            <i class="fa-solid fa-circle-exclamation text-[#C95B72] text-base mt-0.5 shrink-0"></i>
+            <div class="text-xs text-[#3B2314] leading-relaxed">
+              <strong class="block mb-1">Alasan Penolakan / Pembatalan:</strong>
+              <p class="text-[#765C55]">
+                {{ $tamu->rejection_reason ?: 'Permohonan reservasi belum dapat disetujui atau telah melewati batas waktu konfirmasi pembayaran.' }}
+              </p>
+              <a href="{{ url('/#pilihan-kamar') }}" class="inline-flex items-center gap-1.5 mt-3 px-3.5 py-2 rounded-xl bg-[#3B2314] text-[#FFF8F1] font-bold hover:bg-[#C9A45C] hover:text-[#3B2314] transition-colors">
+                <i class="fa-solid fa-door-open"></i>
+                <span>Pilih Jadwal / Kamar Lain</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      @else
+        <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-[#C9A45C]/10 text-[#C9A45C] border-2 border-[#C9A45C]/80 shadow-lg mb-4 animate-bounce">
+          <i class="fa-solid fa-check text-2xl sm:text-3xl"></i>
+        </div>
+
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A45C]/10 text-[#C9A45C] text-xs font-black uppercase tracking-wider mb-2">
+          <i class="fa-solid fa-shield-check"></i> Reservasi Berhasil Diajukan
+        </div>
+
+        <h1 class="text-2xl sm:text-4xl font-black text-[#3B2314] tracking-tight">
+          Bukti Reservasi & e-Ticket
+        </h1>
+        <p class="text-xs sm:text-sm text-[#8E7B6D] mt-2 max-w-md mx-auto leading-relaxed">
+          Terima kasih, <strong>{{ $tamu->name }}</strong>! Rincian pemesanan Anda telah tersimpan rapi dalam sistem kami.
+        </p>
+      @endif
     </div>
 
     <!-- FLASH MESSAGE -->
@@ -134,6 +182,10 @@
             @if($tamu->status === 'approved')
               <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C9A45C]/20 text-[#C9A45C] border border-[#C9A45C]/30 text-xs font-black uppercase">
                 <i class="fa-solid fa-circle-check"></i> Terkonfirmasi
+              </span>
+            @elseif($tamu->status === 'reject')
+              <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D99AA8]/20 text-[#D99AA8] border border-[#D99AA8]/40 text-xs font-black uppercase">
+                <i class="fa-solid fa-circle-xmark"></i> Ditolak / Batal
               </span>
             @else
               <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C9A45C]/20 text-[#C9A45C] border border-[#C9A45C]/30 text-xs font-black uppercase">
@@ -244,7 +296,13 @@
               </div>
               <div class="flex justify-between text-[#FFF8F1]/70">
                 <span>Status Verifikasi</span>
-                <span class="font-bold text-[#C9A45C]">{{ $tamu->status === 'approved' ? 'LUNAS / DISETUJUI' : 'MENUNGGU VERIFIKASI' }}</span>
+                @if($tamu->status === 'approved')
+                  <span class="font-bold text-[#C9A45C]">LUNAS / DISETUJUI</span>
+                @elseif($tamu->status === 'reject')
+                  <span class="font-bold text-[#D99AA8]">DITOLAK / DIBATALKAN</span>
+                @else
+                  <span class="font-bold text-[#C9A45C]">MENUNGGU VERIFIKASI</span>
+                @endif
               </div>
               <div class="h-px bg-[#FFFCF8]/15 my-2"></div>
               <div class="flex justify-between items-baseline pt-1">
@@ -329,7 +387,13 @@
         </div>
         <h4 class="font-extrabold text-xs text-[#3B2314]">Cek Kotak Masuk Email</h4>
         <p class="text-[11px] text-[#8E7B6D] mt-1 leading-relaxed">
-          Kami telah mengirimkan salinan bukti booking & invoice PDF resmi ke email <strong>{{ $tamu->email }}</strong>.
+          @if($tamu->status === 'approved')
+            Salinan bukti persetujuan resmi &amp; kwitansi PDF lunas telah dikirimkan ke email <strong>{{ $tamu->email }}</strong>.
+          @elseif($tamu->status === 'reject')
+            Pemberitahuan status penolakan reservasi telah dikirimkan ke email <strong>{{ $tamu->email }}</strong>.
+          @else
+            Tanda terima permohonan reservasi telah dikirim ke email <strong>{{ $tamu->email }}</strong>. Kwitansi PDF resmi akan dikirim otomatis setelah pembayaran diverifikasi admin.
+          @endif
         </p>
       </div>
 

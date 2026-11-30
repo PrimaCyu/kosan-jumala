@@ -49,7 +49,10 @@ class ProcessBookingDate
                     ->addDays($hari)
                     ->addHours($jam);
 
-        // Dua interval waktu [A_start, A_end] dan [B_start, B_end] saling bertabrakan jika:
+        $startDay = $startDate->toDateString();
+        $endDay   = $endDate->toDateString();
+
+        // Dua interval tanggal [A_start, A_end] dan [B_start, B_end] saling bertabrakan jika:
         // A_start < B_end DAN A_end > B_start
         // Mitigasi Denial of Inventory: Pending booking hanya mengunci jadwal jika dibuat dalam 2 jam terakhir
         $isBooked = Tamu::where('product_kamar_kosan_id', $product_kamar_kosan)
@@ -63,9 +66,9 @@ class ProcessBookingDate
             ->when($ignoreTamuId, function ($query, $id) {
                 return $query->where('id', '!=', $id);
             })
-            ->where(function ($query) use ($startDate, $endDate) {
-                $query->where('start_date', '<', $endDate->toDateTimeString())
-                      ->where('end_date', '>', $startDate->toDateTimeString());
+            ->where(function ($query) use ($startDay, $endDay) {
+                $query->whereDate('start_date', '<', $endDay)
+                      ->whereDate('end_date', '>', $startDay);
             })
             ->exists();
 
@@ -78,8 +81,8 @@ class ProcessBookingDate
 
         return [
             'status' => true,
-            'start'  => $startDate->toDateTimeString(),
-            'end'    => $endDate->toDateTimeString()
+            'start'  => $startDay,
+            'end'    => $endDay,
         ];
     }
 

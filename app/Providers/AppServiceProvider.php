@@ -31,9 +31,13 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\View::composer('*', function ($view) {
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('sosial_media')) {
-                    $view->with('globalSosmed', \App\Models\SosialMedia::all());
-                }
+                $globalSosmed = \Illuminate\Support\Facades\Cache::remember('global_sosial_media', 3600, function () {
+                    if (\Illuminate\Support\Facades\Schema::hasTable('sosial_media')) {
+                        return \App\Models\SosialMedia::all();
+                    }
+                    return collect();
+                });
+                $view->with('globalSosmed', $globalSosmed);
             } catch (\Throwable $e) {
                 // Ignore if DB not ready
             }

@@ -100,6 +100,10 @@
             background-color: #d1fae5;
             color: #047857;
         }
+        .status-reject {
+            background-color: #fee2e2;
+            color: #b91c1c;
+        }
         .details-table {
             width: 100%;
             border-collapse: collapse;
@@ -256,6 +260,8 @@
                 <td>
                     @if($tamu->status == 'approved')
                         <span class="status-badge status-approved">DISETUJUI</span>
+                    @elseif($tamu->status == 'reject')
+                        <span class="status-badge status-reject">DITOLAK</span>
                     @else
                         <span class="status-badge status-pending">PENDING</span>
                     @endif
@@ -275,6 +281,9 @@
     <div class="note-box">
         <strong>📌 Catatan Penting:</strong>
         <ul style="margin: 5px 0 0 15px; padding: 0;">
+            @if($tamu->status === 'reject')
+                <li><strong>Alasan Penolakan / Pembatalan:</strong> {{ $tamu->rejection_reason ?: 'Tidak memenuhi verifikasi jadwal/pembayaran.' }}</li>
+            @endif
             <li>Simpan bukti booking ini sebagai bukti reservasi kamar kos Anda.</li>
             <li>Jika status masih <em>PENDING</em>, mohon tunggu konfirmasi persetujuan dari pihak pengelola.</li>
             <li>Untuk informasi dan bantuan lebih lanjut, silakan hubungi admin pengelola kos.</li>

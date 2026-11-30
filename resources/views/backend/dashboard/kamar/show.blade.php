@@ -273,9 +273,22 @@
             <div class="p-3 rounded-3 bg-light border">
               <div class="fs-9 text-uppercase fw-bold text-muted">Tarif Tahunan</div>
               @if($yearly)
+                @php
+                  $rawYearly = (float) $yearly->price;
+                  $yDisc = (float) ($yearly->discount ?? 0);
+                  $netYearly = ($rawYearly > 0 && $yDisc > 0)
+                      ? ($yDisc <= 100 ? max(0, $rawYearly * (1 - $yDisc / 100)) : max(0, $rawYearly - $yDisc))
+                      : $rawYearly;
+                @endphp
+                @if($yDisc > 0 && $rawYearly > 0)
+                  <div class="fs-8 text-muted text-decoration-line-through mt-1">Rp {{ number_format($rawYearly, 0, ',', '.') }}</div>
+                @endif
                 <div class="fs-5 fw-bold text-dark tabular-nums mt-0.5">
-                  Rp {{ number_format((float) $yearly->price, 0, ',', '.') }} <span class="fs-8 fw-normal text-muted">/ tahun</span>
+                  Rp {{ number_format($netYearly, 0, ',', '.') }} <span class="fs-8 fw-normal text-muted">/ tahun</span>
                 </div>
+                @if($yDisc > 0)
+                  <span class="badge badge-subtle-success mt-1">Promo Diskon {{ round($yDisc) }}%</span>
+                @endif
               @else
                 <div class="fs-8 text-muted mt-1">Belum diatur.</div>
               @endif

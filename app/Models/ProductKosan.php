@@ -39,12 +39,18 @@ class ProductKosan extends Model
         parent::boot();
 
         static::deleting(function ($kosan) {
-            foreach ($kosan->productImageKosan as $image) {
-                $image->delete();
-            }
+            if ($kosan->isForceDeleting()) {
+                foreach ($kosan->productImageKosan as $image) {
+                    $image->delete();
+                }
 
-            foreach ($kosan->productKamarKosan as $kamar) {
-                $kamar->delete();
+                foreach ($kosan->productKamarKosan()->withTrashed()->get() as $kamar) {
+                    $kamar->forceDelete();
+                }
+            } else {
+                foreach ($kosan->productKamarKosan as $kamar) {
+                    $kamar->delete();
+                }
             }
         });
     }

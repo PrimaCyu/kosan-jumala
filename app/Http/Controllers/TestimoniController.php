@@ -18,7 +18,7 @@ class TestimoniController extends Controller
             $query->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"]);
         }
 
-        $testimonis = $query->orderByDesc('created_at')->paginate(10, ['*'], 'testimoni_page');
+        $testimonis = $query->orderByDesc('created_at')->paginate(10, ['*'], 'testimoni_page')->withQueryString();
 
         return view('backend.dashboard.testimoni.index', compact('testimonis'));
     }

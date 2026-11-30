@@ -54,7 +54,7 @@ class Tamu extends Model
     }
 
     public function productKamarKosan(){
-        return $this->belongsTo(ProductKamarKosan::class,'product_kamar_kosan_id');
+        return $this->belongsTo(ProductKamarKosan::class,'product_kamar_kosan_id')->withTrashed();
     }
 
     public function processedBy(){
@@ -113,7 +113,12 @@ class Tamu extends Model
         if (!$this->payment_method) {
             return '-';
         }
-        $method = PaymentMethod::where('code', strtolower($this->payment_method))->first();
-        return $method ? $method->name : strtoupper($this->payment_method);
+        $map = \Illuminate\Support\Facades\Cache::remember('payment_methods_label_map', 3600, function () {
+            return PaymentMethod::pluck('name', 'code')
+                ->mapWithKeys(fn ($name, $code) => [strtolower((string) $code) => $name])
+                ->toArray();
+        });
+        $key = strtolower((string) $this->payment_method);
+        return $map[$key] ?? strtoupper((string) $this->payment_method);
     }
 }

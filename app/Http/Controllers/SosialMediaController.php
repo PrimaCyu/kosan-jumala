@@ -17,7 +17,7 @@ class SosialMediaController extends Controller
             $query->whereRaw('LOWER(title) LIKE ?', ["%{$search}%"]);
         }
 
-        $sosialMedias = $query->orderByDesc('created_at')->paginate(10, ['*'], 'sosial_media_page');
+        $sosialMedias = $query->orderByDesc('created_at')->paginate(10, ['*'], 'sosial_media_page')->withQueryString();
 
         return view('backend.dashboard.sosial-media.index', compact('sosialMedias'));
     }

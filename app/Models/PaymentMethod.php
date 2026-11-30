@@ -3,11 +3,18 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class PaymentMethod extends Model
 {
     protected $table = 'payment_methods';
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('payment_methods_label_map'));
+        static::deleted(fn () => Cache::forget('payment_methods_label_map'));
+    }
 
     protected $fillable = [
         'code',

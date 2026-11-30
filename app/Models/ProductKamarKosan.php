@@ -33,8 +33,10 @@ class ProductKamarKosan extends Model
         parent::boot();
 
         static::deleting(function ($kamar) {
-            foreach ($kamar->productKamarImageKosan as $kamarImage) {
-                $kamarImage->delete();
+            if ($kamar->isForceDeleting()) {
+                foreach ($kamar->productKamarImageKosan as $kamarImage) {
+                    $kamarImage->delete();
+                }
             }
         });
     }

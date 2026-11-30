@@ -50,7 +50,7 @@ class BookingAdminController extends Controller
             });
         }
 
-        $bookings = $query->orderByDesc('updated_at')->paginate(10);
+        $bookings = $query->orderByDesc('updated_at')->paginate(10)->withQueryString();
 
         if ($request->ajax()) {
             return response()->json($bookings);
@@ -69,53 +69,92 @@ class BookingAdminController extends Controller
     public function approveBooking(Request $request, $tamu)
     {
         $id = $tamu instanceof Tamu ? $tamu->id : $tamu;
-        $dataTamu = Tamu::with('productKamarKosan.productKosan')->findOrFail($id);
         $user = auth()->user();
 
-        // Cek apakah jadwal bertabrakan dengan booking lain yang sudah APPROVED pada kamar ini
-        $overlappingApproved = Tamu::where('product_kamar_kosan_id', $dataTamu->product_kamar_kosan_id)
-            ->where('status', 'approved')
-            ->where('id', '!=', $dataTamu->id)
-            ->where(function ($query) use ($dataTamu) {
-                $query->where('start_date', '<', $dataTamu->end_date)
-                      ->where('end_date', '>', $dataTamu->start_date);
-            })
-            ->first();
+        try {
+            $result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $user) {
+                $dataTamu = Tamu::with('productKamarKosan.productKosan')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-        if ($overlappingApproved) {
-            $existingStart = \Carbon\Carbon::parse($overlappingApproved->start_date)->format('d M Y');
-            $existingEnd = \Carbon\Carbon::parse($overlappingApproved->end_date)->format('d M Y');
-            return back()->with('failed', "Tidak dapat menyetujui: Kamar sudah terisi oleh penyewa '{$overlappingApproved->name}' pada periode {$existingStart} s/d {$existingEnd}.");
+                if ($dataTamu->status === 'approved') {
+                    return [
+                        'already_approved' => true,
+                        'tamu'             => $dataTamu,
+                        'colliding'        => collect(),
+                    ];
+                }
+
+                if ($dataTamu->product_kamar_kosan_id) {
+                    \App\Models\ProductKamarKosan::where('id', $dataTamu->product_kamar_kosan_id)
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                $startDay = \Carbon\Carbon::parse($dataTamu->start_date)->toDateString();
+                $endDay   = \Carbon\Carbon::parse($dataTamu->end_date)->toDateString();
+
+                // Cek apakah jadwal bertabrakan dengan booking lain yang sudah APPROVED pada kamar ini
+                $overlappingApproved = Tamu::where('product_kamar_kosan_id', $dataTamu->product_kamar_kosan_id)
+                    ->where('status', 'approved')
+                    ->where('id', '!=', $dataTamu->id)
+                    ->where(function ($query) use ($startDay, $endDay) {
+                        $query->whereDate('start_date', '<', $endDay)
+                              ->whereDate('end_date', '>', $startDay);
+                    })
+                    ->first();
+
+                if ($overlappingApproved) {
+                    $existingStart = \Carbon\Carbon::parse($overlappingApproved->start_date)->format('d M Y');
+                    $existingEnd = \Carbon\Carbon::parse($overlappingApproved->end_date)->format('d M Y');
+                    throw new \DomainException("Tidak dapat menyetujui: Kamar sudah terisi oleh penyewa '{$overlappingApproved->name}' pada periode {$existingStart} s/d {$existingEnd}.");
+                }
+
+                // Ambil dan kunci booking pending lain yang jadwalnya bertabrakan untuk auto-reject
+                $collidingPending = Tamu::with('productKamarKosan.productKosan')
+                    ->where('product_kamar_kosan_id', $dataTamu->product_kamar_kosan_id)
+                    ->where('status', 'pending')
+                    ->where('id', '!=', $dataTamu->id)
+                    ->where(function ($query) use ($startDay, $endDay) {
+                        $query->whereDate('start_date', '<', $endDay)
+                              ->whereDate('end_date', '>', $startDay);
+                    })
+                    ->lockForUpdate()
+                    ->get();
+
+                $dataTamu->update([
+                    'status'           => 'approved',
+                    'processed_by'     => $user->id,
+                    'processed_at'     => now(),
+                    'rejection_reason' => null,
+                ]);
+
+                foreach ($collidingPending as $cp) {
+                    $cp->update([
+                        'status'           => 'reject',
+                        'processed_by'     => $user->id,
+                        'processed_at'     => now(),
+                        'rejection_reason' => 'Kamar telah disetujui untuk pemohon booking lain pada periode tanggal yang sama.',
+                    ]);
+                }
+
+                return [
+                    'already_approved' => false,
+                    'tamu'             => $dataTamu,
+                    'colliding'        => $collidingPending,
+                ];
+            });
+        } catch (\DomainException $e) {
+            return back()->with('failed', $e->getMessage());
         }
 
-        // Ambil booking pending lain yang jadwalnya bertabrakan untuk diberi notifikasi penolakan
-        $collidingPending = Tamu::with('productKamarKosan.productKosan')
-            ->where('product_kamar_kosan_id', $dataTamu->product_kamar_kosan_id)
-            ->where('status', 'pending')
-            ->where('id', '!=', $dataTamu->id)
-            ->where(function ($query) use ($dataTamu) {
-                $query->where('start_date', '<', $dataTamu->end_date)
-                      ->where('end_date', '>', $dataTamu->start_date);
-            })
-            ->get();
+        $dataTamu = $result['tamu'];
+        $collidingPending = $result['colliding'];
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($dataTamu, $user, $collidingPending) {
-            $dataTamu->update([
-                'status' => 'approved',
-                'processed_by' => $user->id,
-                'processed_at' => now(),
-                'rejection_reason' => null,
-            ]);
-
-            foreach ($collidingPending as $cp) {
-                $cp->update([
-                    'status' => 'reject',
-                    'processed_by' => $user->id,
-                    'processed_at' => now(),
-                    'rejection_reason' => 'Kamar telah disetujui untuk pemohon booking lain pada periode tanggal yang sama.',
-                ]);
-            }
-        });
+        if ($result['already_approved']) {
+            return back()->with('success', 'Booking atas nama ' . $dataTamu->name . ' sudah berstatus Disetujui sebelumnya.');
+        }
 
         if ($dataTamu->productKamarKosan && $dataTamu->productKamarKosan->productKosan) {
             $dataTamu->productKamarKosan->productKosan->syncAvailableCount();
@@ -163,7 +202,6 @@ class BookingAdminController extends Controller
     public function rejectBooking(Request $request, $tamu)
     {
         $id = $tamu instanceof Tamu ? $tamu->id : $tamu;
-        $dataTamu = Tamu::with('productKamarKosan.productKosan')->findOrFail($id);
         $user = auth()->user();
 
         // Determine rejection reason
@@ -178,12 +216,34 @@ class BookingAdminController extends Controller
             $reason = 'Ditolak oleh admin pengelola.';
         }
 
-        $dataTamu->update([
-            'status' => 'reject',
-            'processed_by' => $user->id,
-            'processed_at' => now(),
-            'rejection_reason' => $reason,
-        ]);
+        $result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $user, $reason) {
+            $dataTamu = Tamu::with('productKamarKosan.productKosan')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($dataTamu->status === 'reject') {
+                if ($dataTamu->rejection_reason !== $reason) {
+                    $dataTamu->update(['rejection_reason' => $reason]);
+                }
+                return ['already_rejected' => true, 'tamu' => $dataTamu];
+            }
+
+            $dataTamu->update([
+                'status'           => 'reject',
+                'processed_by'     => $user->id,
+                'processed_at'     => now(),
+                'rejection_reason' => $reason,
+            ]);
+
+            return ['already_rejected' => false, 'tamu' => $dataTamu];
+        });
+
+        $dataTamu = $result['tamu'];
+
+        if ($result['already_rejected']) {
+            return back()->with('success', 'Booking atas nama ' . $dataTamu->name . ' sudah berstatus Ditolak sebelumnya.');
+        }
 
         if ($dataTamu->productKamarKosan && $dataTamu->productKamarKosan->productKosan) {
             $dataTamu->productKamarKosan->productKosan->syncAvailableCount();
