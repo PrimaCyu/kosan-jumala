@@ -67,6 +67,9 @@ class ProductKamarKosan extends Model
             return $this->tamu
                 ->where('status', 'approved')
                 ->filter(function ($t) use ($today) {
+                    if (!is_null($t->checked_out_at)) {
+                        return false;
+                    }
                     try {
                         $start = \Carbon\Carbon::parse($t->start_date)->toDateString();
                         $end = \Carbon\Carbon::parse($t->end_date)->toDateString();
@@ -81,6 +84,7 @@ class ProductKamarKosan extends Model
 
         return $this->tamu()
             ->where('status', 'approved')
+            ->whereNull('checked_out_at')
             ->whereDate('start_date', '<=', $today)
             ->whereDate('end_date', '>=', $today)
             ->orderByDesc('end_date')
@@ -97,7 +101,8 @@ class ProductKamarKosan extends Model
             return $this->tamu
                 ->where('status', 'approved')
                 ->filter(function ($t) use ($today) {
-                    return \Carbon\Carbon::parse($t->start_date)->toDateString() > $today;
+                    return is_null($t->checked_out_at)
+                        && \Carbon\Carbon::parse($t->start_date)->toDateString() > $today;
                 })
                 ->sortBy('start_date')
                 ->first();
@@ -105,30 +110,27 @@ class ProductKamarKosan extends Model
 
         return $this->tamu()
             ->where('status', 'approved')
+            ->whereNull('checked_out_at')
             ->whereDate('start_date', '>', $today)
             ->orderBy('start_date', 'asc')
             ->first();
     }
 
     /**
-     * Booking pending aktif (dalam batas waktu 2 jam terakhir).
+     * Booking pending aktif (2 jam tanpa bukti / 24 jam jika sudah upload bukti atau COD).
      */
     public function getPendingTenantAttribute()
     {
-        $cutoff = now()->subHours(2);
         if ($this->relationLoaded('tamu')) {
             return $this->tamu
-                ->where('status', 'pending')
-                ->filter(function ($t) use ($cutoff) {
-                    return $t->created_at && \Carbon\Carbon::parse($t->created_at)->gte($cutoff);
-                })
+                ->filter(fn ($t) => is_null($t->checked_out_at) && $t->isActivePending())
                 ->sortByDesc('created_at')
                 ->first();
         }
 
         return $this->tamu()
-            ->where('status', 'pending')
-            ->where('created_at', '>=', $cutoff)
+            ->whereNull('checked_out_at')
+            ->activePending()
             ->orderByDesc('created_at')
             ->first();
     }

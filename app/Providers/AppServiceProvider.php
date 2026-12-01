@@ -31,11 +31,13 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\View::composer('*', function ($view) {
             try {
-                $globalSosmed = \Illuminate\Support\Facades\Cache::remember('global_sosial_media', 3600, function () {
-                    if (\Illuminate\Support\Facades\Schema::hasTable('sosial_media')) {
-                        return \App\Models\SosialMedia::all();
-                    }
-                    return collect();
+                $globalSosmed = once(function () {
+                    return \Illuminate\Support\Facades\Cache::remember('global_sosial_media', 3600, function () {
+                        if (\Illuminate\Support\Facades\Schema::hasTable('sosial_media')) {
+                            return \App\Models\SosialMedia::all();
+                        }
+                        return collect();
+                    });
                 });
                 $view->with('globalSosmed', $globalSosmed);
             } catch (\Throwable $e) {
@@ -43,26 +45,29 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        \Illuminate\Support\Facades\View::composer('backend.*', function ($view) {
+        \Illuminate\Support\Facades\View::composer('backend.dashboard.main', function ($view) {
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('tamus')) {
+                $pendingData = once(function () {
                     $user = auth()->user();
-                    if ($user) {
-                        $pendingBookingCount = \App\Models\Tamu::where('status', 'pending')->count();
-
-                        $navbarPendingBookings = \App\Models\Tamu::with(['productKamarKosan.productKosan'])
-                            ->where('status', 'pending')
-                            ->orderByDesc('created_at')
-                            ->take(5)
-                            ->get();
-                    } else {
-                        $pendingBookingCount = 0;
-                        $navbarPendingBookings = collect();
+                    if (!$user) {
+                        return ['count' => 0, 'items' => collect()];
                     }
 
-                    $view->with('pendingBookingCount', $pendingBookingCount);
-                    $view->with('navbarPendingBookings', $navbarPendingBookings);
-                }
+                    return [
+                        'count' => \App\Models\Tamu::where('status', 'pending')
+                            ->whereNull('checked_out_at')
+                            ->count(),
+                        'items' => \App\Models\Tamu::with(['productKamarKosan.productKosan'])
+                            ->where('status', 'pending')
+                            ->whereNull('checked_out_at')
+                            ->orderByDesc('created_at')
+                            ->take(5)
+                            ->get(),
+                    ];
+                });
+
+                $view->with('pendingBookingCount', $pendingData['count']);
+                $view->with('navbarPendingBookings', $pendingData['items']);
             } catch (\Throwable $e) {
                 // Ignore during initial migrations
             }

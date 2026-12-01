@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BookingPayment;
 use App\Models\ProductKamarKosan;
 use App\Models\ProductKosan;
 use App\Models\Tamu;
+use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
@@ -31,23 +33,49 @@ class DashboardController extends Controller
 
         $occupancyRate = $totalKamar > 0 ? round(($occupiedKamar / $totalKamar) * 100, 1) : 0;
 
-        // Pendapatan (Bulan ini & Total Akumulasi Approved)
-        $currentMonthRevenue = Tamu::where('status', 'approved')
-            ->whereYear('created_at', now()->year)
-            ->whereMonth('created_at', now()->month)
-            ->sum('total_price');
+        // Pendapatan (berdasarkan histori pembayaran aktual BookingPayment + fallback data lama tanpa record payment)
+        $recordedPayments = BookingPayment::select('amount', 'paid_at')->get();
+        $legacyApprovedTamus = Tamu::where('status', 'approved')
+            ->whereDoesntHave('payments')
+            ->select('total_price', 'processed_at', 'created_at')
+            ->get();
 
-        $totalRevenue = Tamu::where('status', 'approved')->sum('total_price');
+        $currentMonthKey = now()->format('Y-m');
+        $monthlyBuckets = [];
+        $totalRevenue = 0.0;
+
+        foreach ($recordedPayments as $payment) {
+            $amt = (float) $payment->amount;
+            $totalRevenue += $amt;
+            if ($payment->paid_at) {
+                $key = Carbon::parse($payment->paid_at)->format('Y-m');
+                $monthlyBuckets[$key] = ($monthlyBuckets[$key] ?? 0.0) + $amt;
+            }
+        }
+
+        foreach ($legacyApprovedTamus as $legacy) {
+            $amt = (float) $legacy->total_price;
+            $totalRevenue += $amt;
+            $paidDate = $legacy->processed_at ?? $legacy->created_at;
+            if ($paidDate) {
+                $key = Carbon::parse($paidDate)->format('Y-m');
+                $monthlyBuckets[$key] = ($monthlyBuckets[$key] ?? 0.0) + $amt;
+            }
+        }
+
+        $currentMonthRevenue = $monthlyBuckets[$currentMonthKey] ?? 0.0;
 
         // Booking Pending Menunggu Persetujuan
         $pendingBookings = Tamu::with(['productKamarKosan'])
             ->where('status', 'pending')
+            ->whereNull('checked_out_at')
             ->orderBy('created_at', 'asc')
             ->get();
         $pendingBookingsCount = $pendingBookings->count();
 
         // Sewa Aktif Mendekati Jatuh Tempo (dalam 7 hari)
         $expiringTenanciesCount = Tamu::where('status', 'approved')
+            ->whereNull('checked_out_at')
             ->whereDate('end_date', '>=', now()->toDateString())
             ->whereDate('end_date', '<=', now()->addDays(7)->toDateString())
             ->count();
@@ -79,16 +107,14 @@ class DashboardController extends Controller
         // Tren Pendapatan 6 Bulan Terakhir
         $revenueTrend = [];
         for ($i = 5; $i >= 0; $i--) {
-            $dt = now()->subMonths($i);
-            $actualRev = Tamu::where('status', 'approved')
-                ->whereYear('created_at', (int) $dt->year)
-                ->whereMonth('created_at', (int) $dt->month)
-                ->sum('total_price');
+            $dt = now()->subMonthsNoOverflow($i);
+            $key = $dt->format('Y-m');
+            $actualRev = $monthlyBuckets[$key] ?? 0.0;
 
             $revenueTrend[] = [
                 'month'      => $dt->isoFormat('MMM Y'),
                 'full_month' => $dt->isoFormat('MMMM Y'),
-                'revenue'    => (int) $actualRev,
+                'revenue'    => (int) round($actualRev),
             ];
         }
 

@@ -1,7 +1,7 @@
 <!-- LIGHTBOX GALERI FOTO (MODAL) -->
 <div
     id="gallery-modal"
-    class="fixed inset-0 bg-[#3B2314]/95 z-[999] hidden flex-col justify-between p-4 sm:p-6 backdrop-blur-md transition-opacity duration-300 select-none"
+    class="fixed inset-0 bg-[#3B2314]/95 z-[10050] hidden flex-col justify-between p-4 sm:p-6 backdrop-blur-md transition-opacity duration-300 select-none"
     onclick="handleModalBackdropClick(event)"
 >
     <!-- Modal Header -->

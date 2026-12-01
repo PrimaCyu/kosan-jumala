@@ -1,178 +1,150 @@
 @extends('backend.dashboard.main')
-
+@section('title', 'Kelola Admin')
 @section('content')
-<div class="app-content-header">
-  <div class="container-fluid">
-    <div class="page-header-box">
-      <div>
-        <h1 class="page-title">
-          <i class="bi bi-people"></i> Kelola Admin Pengelola
-        </h1>
-        <p class="page-subtitle">Atur akun pengelola operasional dan Super Admin untuk hunian Jumala Living.</p>
-      </div>
-      <div class="page-header-actions">
-        <button type="button" class="btn btn-primary px-3" data-bs-toggle="modal" data-bs-target="#modalTambahAdmin">
-          <i class="bi bi-person-plus"></i>
-          <span>Tambah Admin</span>
-        </button>
-      </div>
-    </div>
-  </div>
-</div>
+
+<x-admin.page-header title="Kelola Admin" description="Atur akun pengelola operasional dan Super Admin untuk hunian Jumala Living.">
+  <x-slot:actions>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalTambahAdmin">
+      <i class="bi bi-person-plus"></i> Tambah admin
+    </button>
+  </x-slot:actions>
+</x-admin.page-header>
 
 <div class="app-content">
   <div class="container-fluid">
-
     @include('backend.dashboard.kosan.kamar.partials.alerts')
 
-    <div class="card mb-4">
-      <div class="card-header d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2.5">
-        <div>
-          <h5 class="card-title mb-0">Daftar Akun Pengelola</h5>
-          <span class="fs-8 text-muted">Menampilkan seluruh akun administrator sistem Jumala Living</span>
+    <section class="jl-section">
+      <div class="jl-toolbar">
+        <div class="jl-toolbar-start">
+          <h2 class="jl-section-title">Akun pengelola ({{ $users->total() }})</h2>
         </div>
-
-        <div class="search-box-responsive">
-          <form action="{{ route('admin.users.index') }}" method="GET" class="d-flex gap-1.5">
-            <div class="search-filter-box flex-grow-1">
+        <div class="jl-toolbar-end">
+          <form action="{{ route('admin.users.index') }}" method="GET" class="d-flex align-items-center gap-2 m-0" role="search">
+            <div class="jl-search">
               <i class="bi bi-search"></i>
-              <input type="text" name="search" value="{{ request('search') }}" class="form-control form-control-sm" placeholder="Cari nama atau email...">
+              <input type="search" name="search" value="{{ request('search') }}" class="form-control" placeholder="Cari nama atau email…" autocomplete="off" aria-label="Cari akun admin">
             </div>
-            <button type="submit" class="btn btn-sm btn-light border px-2.5">Cari</button>
             @if(request('search'))
-              <a href="{{ route('admin.users.index') }}" class="btn btn-sm btn-outline-secondary px-2" title="Reset Pencarian">
-                <i class="bi bi-x-lg"></i>
-              </a>
+              <a href="{{ route('admin.users.index') }}" class="btn btn-light">Reset</a>
             @endif
           </form>
         </div>
       </div>
 
-      <div class="card-body p-0">
-        <div class="table-responsive">
-          <table class="table align-middle mb-0 table-min-md">
-            <thead>
+      <div class="jl-table-wrap">
+        <table class="table table-hover jl-table-min-md">
+          <thead>
+            <tr>
+              <th>Nama &amp; email</th>
+              <th>Peran</th>
+              <th>Cakupan akses</th>
+              <th>Terdaftar</th>
+              <th class="text-end"><span class="visually-hidden">Aksi</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @forelse($users as $u)
               <tr>
-                <th class="ps-4" style="width: 56px;">No</th>
-                <th>Nama & Email</th>
-                <th>Peran (Role)</th>
-                <th>Cakupan Akses</th>
-                <th>Terdaftar</th>
-                <th class="text-end pe-4" style="width: 130px;">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              @forelse($users as $index => $u)
-                <tr>
-                  <td class="ps-4 text-muted tabular-nums">{{ $users->firstItem() + $index }}</td>
-                  <td>
-                    <div class="d-flex align-items-center gap-2.5">
-                      <div class="user-avatar-badge">
-                        {{ strtoupper(substr($u->name, 0, 1)) }}
-                      </div>
-                      <div>
-                        <div class="table-cell-title">{{ $u->name }}</div>
-                        <div class="table-cell-sub">{{ $u->email }}</div>
-                      </div>
+                <td>
+                  <div class="d-flex align-items-center gap-3">
+                    <span class="user-avatar-badge">{{ strtoupper(substr($u->name, 0, 1)) }}</span>
+                    <div>
+                      <div class="jl-cell-title">{{ $u->name }}</div>
+                      <div class="jl-cell-sub">{{ $u->email }}</div>
                     </div>
-                  </td>
-                  <td>
-                    @if($u->isSuperAdmin())
-                      <span class="badge badge-subtle-gold">
-                        <i class="bi bi-shield-check me-1"></i>Super Admin
-                      </span>
-                    @else
-                      <span class="badge badge-subtle-primary">
-                        <i class="bi bi-person-badge me-1"></i>Admin Operasional
-                      </span>
-                    @endif
-                  </td>
-                  <td>
-                    @if($u->isSuperAdmin())
-                      <span class="fs-8 text-secondary">Akses penuh seluruh modul Jumala Living</span>
-                    @else
-                      <span class="fs-8 text-muted">Manajemen kamar, booking, profil hunian & testimoni</span>
-                    @endif
-                  </td>
-                  <td class="text-muted fs-8 tabular-nums">
-                    {{ $u->created_at ? $u->created_at->translatedFormat('d M Y') : '-' }}
-                  </td>
-                  <td class="text-end pe-4">
-                    <div class="action-btn-group">
-                      <button type="button" class="btn btn-xs btn-light border px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalEditAdmin{{ $u->id }}" title="Edit Admin">
-                        <i class="bi bi-pencil-square"></i>
-                        <span>Edit</span>
+                  </div>
+                </td>
+                <td>
+                  @if($u->isSuperAdmin())
+                    <span class="badge badge-subtle-gold">Super Admin</span>
+                  @else
+                    <span class="badge badge-subtle-primary">Admin Operasional</span>
+                  @endif
+                </td>
+                <td>
+                  <span class="fs-8 text-muted">
+                    {{ $u->isSuperAdmin() ? 'Akses penuh seluruh modul Jumala Living' : 'Manajemen kamar, booking, profil hunian & testimoni' }}
+                  </span>
+                </td>
+                <td class="text-muted fs-8 tabular-nums text-nowrap">
+                  {{ $u->created_at ? $u->created_at->translatedFormat('d M Y') : '—' }}
+                </td>
+                <td class="text-end text-nowrap">
+                  <div class="jl-row-actions">
+                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditAdmin{{ $u->id }}">Edit</button>
+                    @if($u->id !== auth()->id())
+                      <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalDeleteAdmin{{ $u->id }}" aria-label="Hapus admin {{ $u->name }}">
+                        <i class="bi bi-trash3"></i>
                       </button>
-                      @if($u->id !== auth()->id())
-                        <button type="button" class="btn btn-xs btn-outline-danger px-2 py-1" data-bs-toggle="modal" data-bs-target="#modalDeleteAdmin{{ $u->id }}" title="Hapus Admin">
-                          <i class="bi bi-trash3"></i>
-                        </button>
-                      @endif
-                    </div>
-                  </td>
-                </tr>
-              @empty
-                <tr>
-                  <td colspan="6" class="text-center py-5">
-                    <div class="empty-state-box">
-                      <div class="empty-state-icon"><i class="bi bi-people"></i></div>
-                      <h6>Belum Ada Data Admin</h6>
-                      <p>Tidak ditemukan akun pengelola yang sesuai dengan kriteria pencarian.</p>
-                    </div>
-                  </td>
-                </tr>
-              @endforelse
-            </tbody>
-          </table>
-        </div>
+                    @endif
+                  </div>
+                </td>
+              </tr>
+            @empty
+              <tr>
+                <td colspan="5">
+                  <x-admin.empty-state icon="bi-people" title="Belum ada data admin" description="Tidak ditemukan akun pengelola yang sesuai dengan kriteria pencarian." />
+                </td>
+              </tr>
+            @endforelse
+          </tbody>
+        </table>
       </div>
 
       @if($users->hasPages())
-        <div class="card-footer d-flex justify-content-end">
+        <div class="jl-pagination">
+          <span>Menampilkan {{ $users->firstItem() }}–{{ $users->lastItem() }} dari {{ $users->total() }} akun</span>
           {{ $users->links('pagination::bootstrap-5') }}
         </div>
       @endif
-    </div>
+    </section>
   </div>
 </div>
 
 @foreach($users as $u)
-  <div class="modal fade" id="modalEditAdmin{{ $u->id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal fade" id="modalEditAdmin{{ $u->id }}" tabindex="-1" aria-labelledby="modalEditAdminTitle{{ $u->id }}" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">Edit Data Admin — {{ $u->name }}</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <h2 class="modal-title" id="modalEditAdminTitle{{ $u->id }}">Edit admin: {{ $u->name }}</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
         </div>
         <form action="{{ route('admin.users.update', $u->id) }}" method="POST">
           @csrf
           @method('PUT')
           <div class="modal-body">
-            <div class="row g-3">
-              <div class="col-12">
-                <label class="form-label">Nama Lengkap <span class="text-danger">*</span></label>
-                <input type="text" name="name" class="form-control" value="{{ old('name', $u->name) }}" required>
-              </div>
-              <div class="col-12">
-                <label class="form-label">Alamat Email <span class="text-danger">*</span></label>
-                <input type="email" name="email" class="form-control" value="{{ old('email', $u->email) }}" required>
-              </div>
-              <div class="col-12">
-                <label class="form-label">Password Baru</label>
-                <input type="password" name="password" class="form-control" placeholder="Kosongkan jika tidak diubah">
-              </div>
-              <div class="col-12">
-                <label class="form-label">Peran (Role) <span class="text-danger">*</span></label>
-                <select name="role" class="form-select" required>
-                  <option value="admin" {{ $u->role === 'admin' ? 'selected' : '' }}>Admin Operasional (Kamar, Booking & Testimoni)</option>
+            <div class="jl-field">
+              <label for="edit_user_name_{{ $u->id }}" class="form-label">Nama lengkap <span class="req" aria-hidden="true">*</span></label>
+              <input type="text" name="name" id="edit_user_name_{{ $u->id }}" class="form-control" value="{{ old('name', $u->name) }}" required>
+            </div>
+            <div class="jl-field">
+              <label for="edit_user_email_{{ $u->id }}" class="form-label">Alamat email <span class="req" aria-hidden="true">*</span></label>
+              <input type="email" name="email" id="edit_user_email_{{ $u->id }}" class="form-control" value="{{ old('email', $u->email) }}" required>
+            </div>
+            <div class="jl-field">
+              <label for="edit_user_pw_{{ $u->id }}" class="form-label">Password baru</label>
+              <input type="password" name="password" id="edit_user_pw_{{ $u->id }}" class="form-control" placeholder="Kosongkan jika tidak diubah">
+            </div>
+            <div class="jl-field mb-0">
+              <label for="edit_user_role_{{ $u->id }}" class="form-label">Peran (role) <span class="req" aria-hidden="true">*</span></label>
+              @if($u->id === auth()->id())
+                <input type="hidden" name="role" value="{{ $u->role }}">
+                <select id="edit_user_role_{{ $u->id }}" class="form-select" disabled>
+                  <option value="super_admin" selected>Super Admin (akun sedang login)</option>
+                </select>
+                <div class="form-text">Peran akun yang sedang login tidak dapat diturunkan.</div>
+              @else
+                <select name="role" id="edit_user_role_{{ $u->id }}" class="form-select" required>
+                  <option value="admin" {{ $u->role === 'admin' ? 'selected' : '' }}>Admin Operasional (Kamar, Booking &amp; Testimoni)</option>
                   <option value="super_admin" {{ $u->role === 'super_admin' ? 'selected' : '' }}>Super Admin (Akses Penuh Pengaturan)</option>
                 </select>
-              </div>
+              @endif
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
-            <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan perubahan</button>
           </div>
         </form>
       </div>
@@ -180,22 +152,22 @@
   </div>
 
   @if($u->id !== auth()->id())
-    <div class="modal fade" id="modalDeleteAdmin{{ $u->id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="modalDeleteAdmin{{ $u->id }}" tabindex="-1" aria-labelledby="modalDeleteAdminTitle{{ $u->id }}" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content">
-          <div class="modal-body text-center p-4">
-            <div class="empty-state-icon bg-danger-subtle text-danger mx-auto mb-3 border-0">
-              <i class="bi bi-trash3"></i>
-            </div>
-            <h6 class="fw-bold text-dark mb-1">Hapus Akun Admin?</h6>
-            <p class="text-muted fs-8 mb-3">
-              Akun <strong>{{ $u->name }}</strong> akan dihapus secara permanen.
-            </p>
-            <form action="{{ route('admin.users.destroy', $u->id) }}" method="POST" class="d-flex gap-2 justify-content-center m-0">
+          <div class="modal-header">
+            <h2 class="modal-title" id="modalDeleteAdminTitle{{ $u->id }}">Hapus akun admin?</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+          </div>
+          <div class="modal-body">
+            <p class="text-muted mb-0">Akun <strong class="text-dark">{{ $u->name }}</strong> akan dihapus secara permanen.</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+            <form action="{{ route('admin.users.destroy', $u->id) }}" method="POST" class="m-0">
               @csrf
               @method('DELETE')
-              <button type="button" class="btn btn-sm btn-light border flex-grow-1" data-bs-dismiss="modal">Batal</button>
-              <button type="submit" class="btn btn-sm btn-danger flex-grow-1">Ya, Hapus</button>
+              <button type="submit" class="btn btn-danger">Hapus</button>
             </form>
           </div>
         </div>
@@ -204,44 +176,43 @@
   @endif
 @endforeach
 
-<div class="modal fade" id="modalTambahAdmin" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="modalTambahAdmin" tabindex="-1" aria-labelledby="modalTambahAdminTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">Tambah Administrator Baru</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <h2 class="modal-title" id="modalTambahAdminTitle">Tambah administrator baru</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
       </div>
       <form action="{{ route('admin.users.store') }}" method="POST">
         @csrf
         <div class="modal-body">
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label">Nama Lengkap <span class="text-danger">*</span></label>
-              <input type="text" name="name" class="form-control" placeholder="Contoh: Pengelola Jumala" value="{{ old('name') }}" required>
-            </div>
-            <div class="col-12">
-              <label class="form-label">Alamat Email <span class="text-danger">*</span></label>
-              <input type="email" name="email" class="form-control" placeholder="admin@jumalaliving.com" value="{{ old('email') }}" required>
-            </div>
-            <div class="col-12">
-              <label class="form-label">Password <span class="text-danger">*</span></label>
-              <input type="password" name="password" class="form-control" placeholder="Minimal 8 karakter" required>
-            </div>
-            <div class="col-12">
-              <label class="form-label">Peran (Role) <span class="text-danger">*</span></label>
-              <select name="role" class="form-select" required>
-                <option value="admin" selected>Admin Operasional (Kamar, Booking & Testimoni)</option>
-                <option value="super_admin">Super Admin (Akses Penuh Pengaturan)</option>
-              </select>
-            </div>
+          <div class="jl-field">
+            <label for="add_user_name" class="form-label">Nama lengkap <span class="req" aria-hidden="true">*</span></label>
+            <input type="text" name="name" id="add_user_name" class="form-control" placeholder="Contoh: Pengelola Jumala" value="{{ old('name') }}" required>
+          </div>
+          <div class="jl-field">
+            <label for="add_user_email" class="form-label">Alamat email <span class="req" aria-hidden="true">*</span></label>
+            <input type="email" name="email" id="add_user_email" class="form-control" placeholder="admin@jumalaliving.com" value="{{ old('email') }}" required>
+          </div>
+          <div class="jl-field">
+            <label for="add_user_pw" class="form-label">Password <span class="req" aria-hidden="true">*</span></label>
+            <input type="password" name="password" id="add_user_pw" class="form-control" placeholder="Minimal 8 karakter" required>
+          </div>
+          <div class="jl-field mb-0">
+            <label for="add_user_role" class="form-label">Peran (role) <span class="req" aria-hidden="true">*</span></label>
+            <select name="role" id="add_user_role" class="form-select" required>
+              <option value="admin" selected>Admin Operasional (Kamar, Booking &amp; Testimoni)</option>
+              <option value="super_admin">Super Admin (Akses Penuh Pengaturan)</option>
+            </select>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Admin</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan admin</button>
         </div>
       </form>
     </div>
   </div>
 </div>
+
 @endsection

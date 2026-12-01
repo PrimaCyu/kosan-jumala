@@ -43,8 +43,8 @@ class ProcessBookingDate
         }
 
         $endDate = $startDate->copy()
-                    ->addYears($tahun)
-                    ->addMonths($bulan)
+                    ->addYearsNoOverflow($tahun)
+                    ->addMonthsNoOverflow($bulan)
                     ->addWeeks($minggu)
                     ->addDays($hari)
                     ->addHours($jam);
@@ -52,23 +52,16 @@ class ProcessBookingDate
         $startDay = $startDate->toDateString();
         $endDay   = $endDate->toDateString();
 
-        // Dua interval tanggal [A_start, A_end] dan [B_start, B_end] saling bertabrakan jika:
-        // A_start < B_end DAN A_end > B_start
-        // Mitigasi Denial of Inventory: Pending booking hanya mengunci jadwal jika dibuat dalam 2 jam terakhir
+        // Dua interval tanggal inklusif [A_start, A_end] dan [B_start, B_end] bertabrakan jika:
+        // A_start <= B_end DAN A_end >= B_start (selaras dengan kalender Flatpickr)
         $isBooked = Tamu::where('product_kamar_kosan_id', $product_kamar_kosan)
-            ->where(function ($statusQuery) {
-                $statusQuery->where('status', 'approved')
-                            ->orWhere(function ($pendingQuery) {
-                                $pendingQuery->where('status', 'pending')
-                                             ->where('created_at', '>=', now()->subHours(2));
-                            });
-            })
+            ->occupyingDates()
             ->when($ignoreTamuId, function ($query, $id) {
                 return $query->where('id', '!=', $id);
             })
             ->where(function ($query) use ($startDay, $endDay) {
-                $query->whereDate('start_date', '<', $endDay)
-                      ->whereDate('end_date', '>', $startDay);
+                $query->whereDate('start_date', '<=', $endDay)
+                      ->whereDate('end_date', '>=', $startDay);
             })
             ->exists();
 
@@ -87,13 +80,9 @@ class ProcessBookingDate
     }
 
     /**
-     * Menghitung total harga sewa secara aman di server (anti manipulasi client).
-     *
-     * @param ProductKamarKosan $kamar
-     * @param Request $request
-     * @return float
+     * Menghitung rincian lengkap harga sewa secara aman di server (anti manipulasi client).
      */
-    public function calculateBookingPrice(ProductKamarKosan $kamar, Request $request): float
+    public function calculateBookingBreakdown(ProductKamarKosan $kamar, Request $request): array
     {
         $durationMap = [
             'jam'    => max(0, (int) $request->input('jam', 0)),
@@ -164,14 +153,33 @@ class ProcessBookingDate
             ? $kamar->productKosan
             : ($kamar->productKosan()->first() ?? \App\Models\ProductKosan::jumala());
         $ppnPercentage = $kosan ? $kosan->effective_ppn : 12.0;
-        $ppnAmount = $priceAfterDiscount * ($ppnPercentage / 100.0);
-        $grandTotal = $priceAfterDiscount + $ppnAmount;
+        $ppnAmount = round($priceAfterDiscount * ($ppnPercentage / 100.0), 0);
+        $grandTotal = round($priceAfterDiscount + $ppnAmount, 0);
 
         if ($grandTotal <= 0) {
             throw new \DomainException('Total biaya sewa akhir tidak valid (Rp 0). Transaksi booking dibatalkan.');
         }
 
-        return round($grandTotal, 2);
+        return [
+            'base_price'           => round($totalBasePrice, 2),
+            'discount_amount'      => round($totalDiscountAmount, 2),
+            'price_after_discount' => round($priceAfterDiscount, 2),
+            'ppn_percentage'       => round($ppnPercentage, 2),
+            'ppn_amount'           => round($ppnAmount, 2),
+            'grand_total'          => (float) $grandTotal,
+        ];
+    }
+
+    /**
+     * Menghitung total harga sewa secara aman di server (anti manipulasi client).
+     *
+     * @param ProductKamarKosan $kamar
+     * @param Request $request
+     * @return float
+     */
+    public function calculateBookingPrice(ProductKamarKosan $kamar, Request $request): float
+    {
+        return (float) $this->calculateBookingBreakdown($kamar, $request)['grand_total'];
     }
 
     /**

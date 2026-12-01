@@ -133,6 +133,7 @@ class ProductKosan extends Model
             })
             ->whereHas('tamu', function ($q) use ($today) {
                 $q->where('status', 'approved')
+                  ->whereNull('checked_out_at')
                   ->whereDate('start_date', '<=', $today)
                   ->whereDate('end_date', '>=', $today);
             })
@@ -164,10 +165,11 @@ class ProductKosan extends Model
             return $this->productKamarKosan->filter(function ($kamar) use ($today) {
                 if ($kamar->relationLoaded('tamu')) {
                     return $kamar->tamu->where('status', 'approved')
-                        ->filter(fn($t) => \Carbon\Carbon::parse($t->start_date)->toDateString() <= $today && \Carbon\Carbon::parse($t->end_date)->toDateString() >= $today)
+                        ->filter(fn($t) => is_null($t->checked_out_at) && \Carbon\Carbon::parse($t->start_date)->toDateString() <= $today && \Carbon\Carbon::parse($t->end_date)->toDateString() >= $today)
                         ->count() > 0;
                 }
                 return $kamar->tamu()->where('status', 'approved')
+                    ->whereNull('checked_out_at')
                     ->whereDate('start_date', '<=', $today)
                     ->whereDate('end_date', '>=', $today)
                     ->exists();
@@ -177,6 +179,7 @@ class ProductKosan extends Model
         return $this->productKamarKosan()
             ->whereHas('tamu', function ($q) use ($today) {
                 $q->where('status', 'approved')
+                  ->whereNull('checked_out_at')
                   ->whereDate('start_date', '<=', $today)
                   ->whereDate('end_date', '>=', $today);
             })
@@ -208,6 +211,7 @@ class ProductKosan extends Model
             })
             ->whereDoesntHave('tamu', function ($q) use ($today) {
                 $q->where('status', 'approved')
+                  ->whereNull('checked_out_at')
                   ->whereDate('start_date', '<=', $today)
                   ->whereDate('end_date', '>=', $today);
             })

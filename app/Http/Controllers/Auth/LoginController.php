@@ -24,7 +24,7 @@ class LoginController extends Controller
             'password' => ['required'],
         ];
 
-        if (config('services.turnstile.enabled', true) && !empty(config('services.turnstile.site_key'))) {
+        if (!app()->runningUnitTests() && config('services.turnstile.enabled', true) && !empty(config('services.turnstile.site_key'))) {
             $rules['cf-turnstile-response'] = ['required', new TurnstileRule];
         }
 

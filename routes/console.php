@@ -8,9 +8,9 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Jadwal Otomatis Kedaluwarsa Booking:
-// Berjalan secara berkala untuk membersihkan pesanan 'pending' yang melewati batas waktu (default 2 jam)
-// agar kamar yang belum dibayar tidak terkunci dan langsung tersedia kembali untuk penyewa lain.
-\Illuminate\Support\Facades\Schedule::command('kosan:expire-pending --hours=2')
+// - 2 jam untuk booking yang belum melampirkan bukti pembayaran
+// - 24 jam (1x24 jam SLA) untuk booking dengan bukti pembayaran / COD menunggu verifikasi admin
+\Illuminate\Support\Facades\Schedule::command('kosan:expire-pending --hours=2 --paid-hours=24')
     ->everyTenMinutes()
     ->withoutOverlapping()
     ->runInBackground();

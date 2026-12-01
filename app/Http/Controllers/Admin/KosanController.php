@@ -17,7 +17,9 @@ class KosanController extends Controller
 {
     public function editProperti()
     {
-        $kosan = ProductKosan::jumala()->load('productImageKosan');
+        $kosan = ProductKosan::jumala()->load([
+            'productImageKosan' => fn ($q) => $q->orderBy('id'),
+        ]);
         $provinces = WilayahService::getProvinces();
 
         return view('backend.dashboard.properti.edit', compact('kosan', 'provinces'));
@@ -52,6 +54,10 @@ class KosanController extends Controller
             'delete_images.*'    => 'integer',
         ], [
             'title.required'   => 'Nama properti wajib diisi.',
+            'images.array'     => 'Format unggahan foto tidak valid.',
+            'images.*.image'   => 'Setiap file yang diunggah harus berupa gambar.',
+            'images.*.mimes'   => 'Format foto harus JPG, JPEG, PNG, atau WEBP.',
+            'images.*.max'     => 'Ukuran setiap foto maksimal 5 MB.',
             'video_url.url'    => 'Link video harus berupa URL yang valid (diawali https:// atau http://).',
             'video_file.mimes' => 'Format file video harus MP4, WebM, MOV, atau OGG.',
             'video_file.max'   => 'Ukuran file video maksimal 50 MB.',
@@ -131,7 +137,7 @@ class KosanController extends Controller
         }
         Cache::forget("kosan_detail_{$productKosan->slug}");
 
-        return back()->with('success', 'Profil & fasilitas hunian Jumala Living berhasil diperbarui.');
+        return back()->with('success', 'Perubahan profil hunian berhasil disimpan.');
     }
 
     public function insertPropertiImage(Request $request)

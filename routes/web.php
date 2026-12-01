@@ -82,7 +82,9 @@ Route::prefix('admin')->middleware(['auth'])->name('admin.')->group(function () 
         Route::put('/{product_kamar_kosan}/price/{price_kamar}', 'updatePrice')->name('price.update');
         Route::delete('/{product_kamar_kosan}/price/{price_kamar}', 'destroyPrice')->name('price.destroy');
 
+        Route::post('/{product_kamar_kosan}/tamu/manual', 'storeTamuManual')->whereNumber('product_kamar_kosan')->name('tamu.manual');
         Route::put('/{product_kamar_kosan}/tamu/{tamu}/renew', 'renewTamuSingle')->name('tamu.renew');
+        Route::patch('/{product_kamar_kosan}/tamu/{tamu}/checkout', 'checkoutTamuSingle')->name('tamu.checkout');
         Route::delete('/{product_kamar_kosan}/tamu/{tamu}', 'destroyTamuSingle')->name('tamu.destroy');
     });
 

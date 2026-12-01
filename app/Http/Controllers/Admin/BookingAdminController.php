@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\BookingApprovedMail;
 use App\Mail\BookingRejectedMail;
+use App\Models\BookingPayment;
 use App\Models\SosialMedia;
 use App\Models\Tamu;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -95,13 +95,14 @@ class BookingAdminController extends Controller
                 $startDay = \Carbon\Carbon::parse($dataTamu->start_date)->toDateString();
                 $endDay   = \Carbon\Carbon::parse($dataTamu->end_date)->toDateString();
 
-                // Cek apakah jadwal bertabrakan dengan booking lain yang sudah APPROVED pada kamar ini
+                // Cek apakah jadwal bertabrakan secara inklusif dengan booking lain yang sudah APPROVED dan belum check-out pada kamar ini
                 $overlappingApproved = Tamu::where('product_kamar_kosan_id', $dataTamu->product_kamar_kosan_id)
                     ->where('status', 'approved')
+                    ->whereNull('checked_out_at')
                     ->where('id', '!=', $dataTamu->id)
                     ->where(function ($query) use ($startDay, $endDay) {
-                        $query->whereDate('start_date', '<', $endDay)
-                              ->whereDate('end_date', '>', $startDay);
+                        $query->whereDate('start_date', '<=', $endDay)
+                              ->whereDate('end_date', '>=', $startDay);
                     })
                     ->first();
 
@@ -115,20 +116,41 @@ class BookingAdminController extends Controller
                 $collidingPending = Tamu::with('productKamarKosan.productKosan')
                     ->where('product_kamar_kosan_id', $dataTamu->product_kamar_kosan_id)
                     ->where('status', 'pending')
+                    ->whereNull('checked_out_at')
                     ->where('id', '!=', $dataTamu->id)
                     ->where(function ($query) use ($startDay, $endDay) {
-                        $query->whereDate('start_date', '<', $endDay)
-                              ->whereDate('end_date', '>', $startDay);
+                        $query->whereDate('start_date', '<=', $endDay)
+                              ->whereDate('end_date', '>=', $startDay);
                     })
                     ->lockForUpdate()
                     ->get();
 
+                $approvedAt = now();
                 $dataTamu->update([
                     'status'           => 'approved',
                     'processed_by'     => $user->id,
-                    'processed_at'     => now(),
+                    'processed_at'     => $approvedAt,
                     'rejection_reason' => null,
                 ]);
+
+                if (!$dataTamu->payments()->where('type', 'initial')->exists()) {
+                    BookingPayment::create([
+                        'tamu_id'           => $dataTamu->id,
+                        'type'              => 'initial',
+                        'payment_method'    => $dataTamu->payment_method ?: 'transfer',
+                        'amount'            => (float) $dataTamu->total_price,
+                        'base_amount'       => $dataTamu->base_price,
+                        'discount_amount'   => $dataTamu->discount_amount,
+                        'ppn_percentage'    => $dataTamu->ppn_percentage,
+                        'ppn_amount'        => $dataTamu->ppn_amount,
+                        'period_start'      => $startDay,
+                        'period_end'        => $endDay,
+                        'proof_of_transfer' => $dataTamu->proof_of_transfer,
+                        'processed_by'      => $user->id,
+                        'paid_at'           => $approvedAt,
+                        'notes'             => 'Pembayaran awal booking disetujui.',
+                    ]);
+                }
 
                 foreach ($collidingPending as $cp) {
                     $cp->update([
@@ -172,27 +194,24 @@ class BookingAdminController extends Controller
             }
         }
 
-        // Kirim email konfirmasi persetujuan (Approved) beserta lampiran file PDF kwitansi lunas
+        // Kirim email konfirmasi persetujuan (Approved) & kwitansi PDF (di-render lazy oleh queue worker)
         try {
             if (!empty($dataTamu->email)) {
                 $dataTamu->load(['productKamarKosan.productKosan']);
-                $pdf = Pdf::loadView('pdf.booking_invoice', ['tamu' => $dataTamu]);
-                $pdfOutput = $pdf->output();
-
-                Mail::to($dataTamu->email)->send(new BookingApprovedMail($dataTamu, $pdfOutput, $waNumber));
+                Mail::to($dataTamu->email)->queue(new BookingApprovedMail($dataTamu, null, $waNumber));
             }
         } catch (\Exception $e) {
-            Log::error('Gagal mengirim email approved booking ke ' . $dataTamu->email . ': ' . $e->getMessage());
+            Log::error('Gagal mengantrekan email approved booking ke ' . $dataTamu->email . ': ' . $e->getMessage());
         }
 
         // Kirim notifikasi penolakan ke pemohon booking yang bentrok jadwalnya
         foreach ($collidingPending as $cp) {
             try {
                 if (!empty($cp->email)) {
-                    Mail::to($cp->email)->send(new BookingRejectedMail($cp, 'Kamar telah disetujui untuk pemohon booking lain pada periode tanggal yang sama.', $waNumber));
+                    Mail::to($cp->email)->queue(new BookingRejectedMail($cp, 'Kamar telah disetujui untuk pemohon booking lain pada periode tanggal yang sama.', $waNumber));
                 }
             } catch (\Exception $e) {
-                Log::error('Gagal mengirim email auto-reject booking ke ' . $cp->email . ': ' . $e->getMessage());
+                Log::error('Gagal mengantrekan email auto-reject booking ke ' . $cp->email . ': ' . $e->getMessage());
             }
         }
 
@@ -204,40 +223,53 @@ class BookingAdminController extends Controller
         $id = $tamu instanceof Tamu ? $tamu->id : $tamu;
         $user = auth()->user();
 
+        $request->validate([
+            'reason_preset'    => 'nullable|string|max:255',
+            'rejection_reason' => 'nullable|string|max:500',
+        ]);
+
         // Determine rejection reason
-        $reasonPreset = $request->input('reason_preset');
-        $reasonCustom = trim($request->input('rejection_reason') ?? '');
+        $reasonPreset = trim((string) $request->input('reason_preset', ''));
+        $reasonCustom = trim(strip_tags((string) $request->input('rejection_reason', '')));
 
         if ($reasonCustom !== '') {
             $reason = $reasonCustom;
-        } elseif ($reasonPreset && $reasonPreset !== 'other') {
-            $reason = $reasonPreset;
+        } elseif ($reasonPreset !== '' && $reasonPreset !== 'other') {
+            $reason = strip_tags($reasonPreset);
         } else {
             $reason = 'Ditolak oleh admin pengelola.';
         }
 
-        $result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $user, $reason) {
-            $dataTamu = Tamu::with('productKamarKosan.productKosan')
-                ->where('id', $id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        try {
+            $result = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $user, $reason) {
+                $dataTamu = Tamu::with('productKamarKosan.productKosan')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            if ($dataTamu->status === 'reject') {
-                if ($dataTamu->rejection_reason !== $reason) {
-                    $dataTamu->update(['rejection_reason' => $reason]);
+                if ($dataTamu->status === 'approved') {
+                    throw new \DomainException('Booking yang sudah disetujui (Approved) tidak dapat ditolak. Gunakan menu Check-Out jika penghuni telah selesai menyewa.');
                 }
-                return ['already_rejected' => true, 'tamu' => $dataTamu];
-            }
 
-            $dataTamu->update([
-                'status'           => 'reject',
-                'processed_by'     => $user->id,
-                'processed_at'     => now(),
-                'rejection_reason' => $reason,
-            ]);
+                if ($dataTamu->status === 'reject') {
+                    if ($dataTamu->rejection_reason !== $reason) {
+                        $dataTamu->update(['rejection_reason' => $reason]);
+                    }
+                    return ['already_rejected' => true, 'tamu' => $dataTamu];
+                }
 
-            return ['already_rejected' => false, 'tamu' => $dataTamu];
-        });
+                $dataTamu->update([
+                    'status'           => 'reject',
+                    'processed_by'     => $user->id,
+                    'processed_at'     => now(),
+                    'rejection_reason' => $reason,
+                ]);
+
+                return ['already_rejected' => false, 'tamu' => $dataTamu];
+            });
+        } catch (\DomainException $e) {
+            return back()->with('failed', $e->getMessage());
+        }
 
         $dataTamu = $result['tamu'];
 
@@ -265,10 +297,10 @@ class BookingAdminController extends Controller
                     }
                 }
 
-                Mail::to($dataTamu->email)->send(new BookingRejectedMail($dataTamu, $reason, $waNumber));
+                Mail::to($dataTamu->email)->queue(new BookingRejectedMail($dataTamu, $reason, $waNumber));
             }
         } catch (\Exception $e) {
-            Log::error('Gagal mengirim email rejected booking ke ' . $dataTamu->email . ': ' . $e->getMessage());
+            Log::error('Gagal mengantrekan email rejected booking ke ' . $dataTamu->email . ': ' . $e->getMessage());
         }
 
         return back()->with('success', 'Permintaan booking atas nama ' . $dataTamu->name . ' telah ditolak (Rejected) oleh ' . $user->name . '. Email pemberitahuan alasan penolakan telah dikirim ke penyewa.');
@@ -285,10 +317,6 @@ class BookingAdminController extends Controller
 
         if (\Illuminate\Support\Facades\Storage::disk('local')->exists($dataTamu->proof_of_transfer)) {
             return \Illuminate\Support\Facades\Storage::disk('local')->response($dataTamu->proof_of_transfer);
-        }
-
-        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($dataTamu->proof_of_transfer)) {
-            return \Illuminate\Support\Facades\Storage::disk('public')->response($dataTamu->proof_of_transfer);
         }
 
         abort(404, 'File bukti transfer tidak ditemukan di storage.');

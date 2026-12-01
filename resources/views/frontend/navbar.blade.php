@@ -168,7 +168,7 @@
 
     .jl-nav-link:hover {
         background: #E9DDD2;
-        color: #C9A45C;
+        color: #3B2314;
     }
 
     .jl-nav-link.active {
@@ -413,7 +413,7 @@
     position: -webkit-sticky !important;
     position: sticky !important;
     top: 0 !important;
-    z-index: 9999 !important;
+    z-index: 900 !important;
     width: 100%;
     align-self: flex-start;
 }

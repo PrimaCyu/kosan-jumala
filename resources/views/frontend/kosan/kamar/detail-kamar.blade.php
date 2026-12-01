@@ -250,6 +250,7 @@
     }
     body { padding-bottom: env(safe-area-inset-bottom); }
     @media (max-width: 1023px) {
+      body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
       main { padding-bottom: 1.75rem; }
       main > section:nth-of-type(2) { gap: 1rem; }
       main > section:nth-of-type(2) > aside:first-child { min-height: auto; }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BookingPayment;
 use App\Models\PriceKamar;
 use App\Models\ProductKamarImageKosan;
 use App\Models\ProductKamarKosan;
@@ -93,11 +94,11 @@ class KamarKosanController extends Controller
 
         $statusFilter = $request->get('status', 'semua');
         $today = now()->toDateString();
-        $cutoff = now()->subHours(2);
 
         if ($statusFilter === 'terisi') {
             $query->whereHas('tamu', function ($q) use ($today) {
                 $q->where('status', 'approved')
+                  ->whereNull('checked_out_at')
                   ->whereDate('start_date', '<=', $today)
                   ->whereDate('end_date', '>=', $today);
             });
@@ -105,6 +106,7 @@ class KamarKosanController extends Controller
             $query->where('status_ketersediaan', 'tidak_tersedia')
                   ->whereDoesntHave('tamu', function ($q) use ($today) {
                       $q->where('status', 'approved')
+                        ->whereNull('checked_out_at')
                         ->whereDate('start_date', '<=', $today)
                         ->whereDate('end_date', '>=', $today);
                   });
@@ -113,10 +115,11 @@ class KamarKosanController extends Controller
                 $q->whereNull('status_ketersediaan')->orWhere('status_ketersediaan', '!=', 'tidak_tersedia');
             })->whereDoesntHave('tamu', function ($q) use ($today) {
                 $q->where('status', 'approved')
+                  ->whereNull('checked_out_at')
                   ->whereDate('start_date', '<=', $today)
                   ->whereDate('end_date', '>=', $today);
-            })->whereHas('tamu', function ($q) use ($cutoff) {
-                $q->where('status', 'pending')->where('created_at', '>=', $cutoff);
+            })->whereHas('tamu', function ($q) {
+                $q->whereNull('checked_out_at')->activePending();
             });
         } elseif (in_array($statusFilter, ['tersedia', 'kosong'])) {
             $statusFilter = 'tersedia';
@@ -124,10 +127,11 @@ class KamarKosanController extends Controller
                 $q->whereNull('status_ketersediaan')->orWhere('status_ketersediaan', '!=', 'tidak_tersedia');
             })->whereDoesntHave('tamu', function ($q) use ($today) {
                 $q->where('status', 'approved')
+                  ->whereNull('checked_out_at')
                   ->whereDate('start_date', '<=', $today)
                   ->whereDate('end_date', '>=', $today);
-            })->whereDoesntHave('tamu', function ($q) use ($cutoff) {
-                $q->where('status', 'pending')->where('created_at', '>=', $cutoff);
+            })->whereDoesntHave('tamu', function ($q) {
+                $q->whereNull('checked_out_at')->activePending();
             });
         } else {
             $statusFilter = 'semua';
@@ -466,9 +470,6 @@ class KamarKosanController extends Controller
                     ->whereIn('id', $request->input('delete_images', []))
                     ->get();
                 foreach ($toDelete as $img) {
-                    if ($img->image && Storage::disk('public')->exists($img->image)) {
-                        Storage::disk('public')->delete($img->image);
-                    }
                     $img->delete();
                 }
             }
@@ -601,9 +602,6 @@ class KamarKosanController extends Controller
             ->where('product_kamar_kosan_id', $product_kamar_kosan)
             ->firstOrFail();
 
-        if ($image->image && Storage::disk('public')->exists($image->image)) {
-            Storage::disk('public')->delete($image->image);
-        }
         $image->delete();
 
         $this->flushCaches($kosan);
@@ -704,13 +702,14 @@ class KamarKosanController extends Controller
             'email'             => 'nullable|email|max:255',
             'start_date'        => 'nullable|date',
             'payment_method'    => 'nullable|string',
-            'proof_of_transfer' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'proof_of_transfer' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
             'tahun'             => 'nullable|integer|min:0',
             'bulan'             => 'nullable|integer|min:0',
         ]);
 
+        $uploadedProofPath = null;
         try {
-            $updatedResult = DB::transaction(function () use ($product_kamar_kosan, $tamu, $request) {
+            $updatedResult = DB::transaction(function () use ($product_kamar_kosan, $tamu, $request, &$uploadedProofPath) {
                 $kamar = ProductKamarKosan::with(['priceKamar', 'productKosan'])
                     ->where('id', $product_kamar_kosan)
                     ->lockForUpdate()
@@ -723,7 +722,7 @@ class KamarKosanController extends Controller
 
                 $prevEnd = $dataTamu->end_date ? \Carbon\Carbon::parse($dataTamu->end_date) : null;
                 $hasExplicitStart = $request->filled('start_date');
-                $isSeamlessExtension = !$hasExplicitStart && $prevEnd && !$prevEnd->isPast() && $dataTamu->status === 'approved';
+                $isSeamlessExtension = !$hasExplicitStart && $prevEnd && !$prevEnd->isPast() && $dataTamu->status === 'approved' && is_null($dataTamu->checked_out_at);
 
                 $extensionStartDate = $hasExplicitStart
                     ? $request->input('start_date')
@@ -740,30 +739,60 @@ class KamarKosanController extends Controller
                     throw new \DomainException($bookingDate['message']);
                 }
 
-                $extensionPrice = $this->processBookingDates->calculateBookingPrice($kamar, $extRequest);
+                $breakdown = $this->processBookingDates->calculateBookingBreakdown($kamar, $extRequest);
+                $extensionPrice = $breakdown['grand_total'];
+                $paymentMethod = strtolower((string) ($request->input('payment_method') ?: ($dataTamu->payment_method ?: 'cash')));
 
                 $data = [
-                    'name'           => strip_tags($request->input('name') ?: $dataTamu->name),
-                    'telp'           => strip_tags($request->input('telp') ?: $dataTamu->telp),
-                    'email'          => filter_var($request->input('email') ?: $dataTamu->email, FILTER_SANITIZE_EMAIL),
-                    'start_time'     => $extRequest->input('start_time'),
-                    'start_date'     => $isSeamlessExtension ? $dataTamu->start_date : $bookingDate['start'],
-                    'end_date'       => $bookingDate['end'],
-                    'payment_method' => $request->input('payment_method') ?: ($dataTamu->payment_method ?: 'cash'),
-                    'total_price'    => $isSeamlessExtension
+                    'name'            => strip_tags($request->input('name') ?: $dataTamu->name),
+                    'telp'            => strip_tags($request->input('telp') ?: $dataTamu->telp),
+                    'email'           => filter_var($request->input('email') ?: $dataTamu->email, FILTER_SANITIZE_EMAIL),
+                    'start_time'      => $extRequest->input('start_time'),
+                    'start_date'      => $isSeamlessExtension ? $dataTamu->start_date : $bookingDate['start'],
+                    'end_date'        => $bookingDate['end'],
+                    'payment_method'  => $paymentMethod,
+                    'total_price'     => $isSeamlessExtension
                         ? round((float) $dataTamu->total_price + $extensionPrice, 2)
                         : $extensionPrice,
-                    'status'         => 'approved',
+                    'base_price'      => $isSeamlessExtension && !is_null($dataTamu->base_price)
+                        ? round((float) $dataTamu->base_price + $breakdown['base_price'], 2)
+                        : $breakdown['base_price'],
+                    'discount_amount' => $isSeamlessExtension && !is_null($dataTamu->discount_amount)
+                        ? round((float) $dataTamu->discount_amount + $breakdown['discount_amount'], 2)
+                        : $breakdown['discount_amount'],
+                    'ppn_percentage'  => $breakdown['ppn_percentage'],
+                    'ppn_amount'      => $isSeamlessExtension && !is_null($dataTamu->ppn_amount)
+                        ? round((float) $dataTamu->ppn_amount + $breakdown['ppn_amount'], 2)
+                        : $breakdown['ppn_amount'],
+                    'status'          => 'approved',
+                    'checked_out_at'  => null,
+                    'processed_by'    => auth()->id(),
+                    'processed_at'    => now(),
                 ];
 
                 if ($request->hasFile('proof_of_transfer') && $request->file('proof_of_transfer')->isValid()) {
-                    if ($dataTamu->proof_of_transfer && Storage::disk('local')->exists($dataTamu->proof_of_transfer)) {
-                        Storage::disk('local')->delete($dataTamu->proof_of_transfer);
-                    }
-                    $data['proof_of_transfer'] = $request->file('proof_of_transfer')->store('tamu/proof-of-transfer', 'local');
+                    $uploadedProofPath = $request->file('proof_of_transfer')->store('tamu/proof-of-transfer', 'local');
+                    $data['proof_of_transfer'] = $uploadedProofPath;
                 }
 
                 $dataTamu->update($data);
+
+                BookingPayment::create([
+                    'tamu_id'           => $dataTamu->id,
+                    'type'              => 'renewal',
+                    'payment_method'    => $paymentMethod,
+                    'amount'            => $extensionPrice,
+                    'base_amount'       => $breakdown['base_price'],
+                    'discount_amount'   => $breakdown['discount_amount'],
+                    'ppn_percentage'    => $breakdown['ppn_percentage'],
+                    'ppn_amount'        => $breakdown['ppn_amount'],
+                    'period_start'      => $bookingDate['start'],
+                    'period_end'        => $bookingDate['end'],
+                    'proof_of_transfer' => $uploadedProofPath,
+                    'processed_by'      => auth()->id(),
+                    'paid_at'           => now(),
+                    'notes'             => 'Perpanjangan masa sewa kamar.',
+                ]);
 
                 return [
                     'name' => $dataTamu->name,
@@ -771,13 +800,175 @@ class KamarKosanController extends Controller
                 ];
             });
         } catch (\DomainException $e) {
+            if ($uploadedProofPath && Storage::disk('local')->exists($uploadedProofPath)) {
+                Storage::disk('local')->delete($uploadedProofPath);
+            }
             return back()->withInput()->with('failed', $e->getMessage());
+        } catch (\Throwable $e) {
+            if ($uploadedProofPath && Storage::disk('local')->exists($uploadedProofPath)) {
+                Storage::disk('local')->delete($uploadedProofPath);
+            }
+            throw $e;
         }
 
         $this->flushCaches($kosan);
 
         $formattedEndDate = \Carbon\Carbon::parse($updatedResult['end'])->isoFormat('D MMMM Y');
         return back()->with('success', "Masa sewa atas nama {$updatedResult['name']} berhasil diperpanjang hingga {$formattedEndDate}.");
+    }
+
+    public function storeTamuManual($product_kamar_kosan, Request $request)
+    {
+        $kosan = ProductKosan::jumala();
+
+        $request->validate([
+            'name'               => 'required|string|max:255',
+            'telp'               => 'required|string|max:25',
+            'email'              => 'required|email|max:255',
+            'start_date'         => 'required|date',
+            'start_time'         => 'nullable|string|max:10',
+            'bulan'              => 'nullable|integer|min:0',
+            'tahun'              => 'nullable|integer|min:0',
+            'payment_method'     => 'nullable|string|max:50',
+            'custom_total_price' => 'nullable|numeric|min:0',
+            'proof_of_transfer'  => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+        ], [
+            'name.required'       => 'Nama penghuni wajib diisi.',
+            'telp.required'       => 'Nomor WhatsApp / telepon penghuni wajib diisi.',
+            'email.required'      => 'Alamat email penghuni wajib diisi.',
+            'start_date.required' => 'Tanggal mulai sewa wajib diisi.',
+        ]);
+
+        $uploadedProofPath = null;
+        try {
+            $createdTamu = DB::transaction(function () use ($product_kamar_kosan, $request, &$uploadedProofPath) {
+                $kamar = ProductKamarKosan::with(['priceKamar', 'productKosan'])
+                    ->where('id', $product_kamar_kosan)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $rangeRequest = clone $request;
+                $rangeRequest->merge([
+                    'start_time' => $request->input('start_time') ?: '12:00',
+                ]);
+
+                $bookingDate = $this->processBookingDates->calculateBookingRange($kamar->id, $rangeRequest);
+                if (isset($bookingDate['status']) && $bookingDate['status'] === false) {
+                    throw new \DomainException($bookingDate['message']);
+                }
+
+                $breakdown = null;
+                if ($request->filled('custom_total_price')) {
+                    $totalPrice = round((float) $request->input('custom_total_price'), 2);
+                } else {
+                    $breakdown = $this->processBookingDates->calculateBookingBreakdown($kamar, $rangeRequest);
+                    $totalPrice = $breakdown['grand_total'];
+                }
+
+                $paymentMethod = strtolower((string) ($request->input('payment_method') ?: 'cash'));
+                $nowTs = now();
+
+                $data = [
+                    'product_kamar_kosan_id' => $kamar->id,
+                    'name'                   => strip_tags($request->input('name')),
+                    'telp'                   => strip_tags($request->input('telp')),
+                    'email'                  => filter_var($request->input('email'), FILTER_SANITIZE_EMAIL),
+                    'start_time'             => $rangeRequest->input('start_time'),
+                    'start_date'             => $bookingDate['start'],
+                    'end_date'               => $bookingDate['end'],
+                    'payment_method'         => $paymentMethod,
+                    'total_price'            => $totalPrice,
+                    'base_price'             => $breakdown['base_price'] ?? null,
+                    'discount_amount'        => $breakdown['discount_amount'] ?? null,
+                    'ppn_percentage'         => $breakdown['ppn_percentage'] ?? null,
+                    'ppn_amount'             => $breakdown['ppn_amount'] ?? null,
+                    'status'                 => 'approved',
+                    'processed_by'           => auth()->id(),
+                    'processed_at'           => $nowTs,
+                ];
+
+                if ($request->hasFile('proof_of_transfer') && $request->file('proof_of_transfer')->isValid()) {
+                    $uploadedProofPath = $request->file('proof_of_transfer')->store('tamu/proof-of-transfer', 'local');
+                    $data['proof_of_transfer'] = $uploadedProofPath;
+                }
+
+                $created = Tamu::create($data);
+
+                BookingPayment::create([
+                    'tamu_id'           => $created->id,
+                    'type'              => 'manual',
+                    'payment_method'    => $paymentMethod,
+                    'amount'            => $totalPrice,
+                    'base_amount'       => $breakdown['base_price'] ?? null,
+                    'discount_amount'   => $breakdown['discount_amount'] ?? null,
+                    'ppn_percentage'    => $breakdown['ppn_percentage'] ?? null,
+                    'ppn_amount'        => $breakdown['ppn_amount'] ?? null,
+                    'period_start'      => $bookingDate['start'],
+                    'period_end'        => $bookingDate['end'],
+                    'proof_of_transfer' => $uploadedProofPath,
+                    'processed_by'      => auth()->id(),
+                    'paid_at'           => $nowTs,
+                    'notes'             => 'Pencatatan penghuni offline oleh pengelola.',
+                ]);
+
+                return $created;
+            });
+        } catch (\DomainException $e) {
+            if ($uploadedProofPath && Storage::disk('local')->exists($uploadedProofPath)) {
+                Storage::disk('local')->delete($uploadedProofPath);
+            }
+            return back()->withInput()->with('failed', $e->getMessage());
+        } catch (\Throwable $e) {
+            if ($uploadedProofPath && Storage::disk('local')->exists($uploadedProofPath)) {
+                Storage::disk('local')->delete($uploadedProofPath);
+            }
+            throw $e;
+        }
+
+        $this->flushCaches($kosan);
+
+        return back()->with('success', "Penghuni offline atas nama {$createdTamu->name} berhasil dicatat dan disetujui.");
+    }
+
+    public function checkoutTamuSingle($product_kamar_kosan, $tamu)
+    {
+        $kosan = ProductKosan::jumala();
+
+        try {
+            $checkedOutName = DB::transaction(function () use ($product_kamar_kosan, $tamu) {
+                $kamar = ProductKamarKosan::where('id', $product_kamar_kosan)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $dataTamu = Tamu::where('id', $tamu)
+                    ->where('product_kamar_kosan_id', $kamar->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($dataTamu->status !== 'approved') {
+                    throw new \DomainException('Hanya penghuni berstatus disetujui/aktif yang dapat diselesaikan masa sewanya.');
+                }
+
+                if (!is_null($dataTamu->checked_out_at)) {
+                    throw new \DomainException('Penghuni ini sudah tercatat check-out sebelumnya.');
+                }
+
+                $nowTs = now();
+                $dataTamu->update([
+                    'checked_out_at' => $nowTs,
+                    'processed_by'   => auth()->id(),
+                    'processed_at'   => $nowTs,
+                ]);
+
+                return $dataTamu->name;
+            });
+        } catch (\DomainException $e) {
+            return back()->with('failed', $e->getMessage());
+        }
+
+        $this->flushCaches($kosan);
+
+        return back()->with('success', "Masa sewa atas nama {$checkedOutName} telah diselesaikan. Kamar kini tersedia kembali dan histori transaksi tetap tersimpan.");
     }
 
     public function destroyTamuSingle($product_kamar_kosan, $tamu)
@@ -787,17 +978,9 @@ class KamarKosanController extends Controller
             ->where('product_kamar_kosan_id', $product_kamar_kosan)
             ->firstOrFail();
 
-        if ($dataTamu->proof_of_transfer) {
-            if (Storage::disk('public')->exists($dataTamu->proof_of_transfer)) {
-                Storage::disk('public')->delete($dataTamu->proof_of_transfer);
-            }
-            if (Storage::disk('local')->exists($dataTamu->proof_of_transfer)) {
-                Storage::disk('local')->delete($dataTamu->proof_of_transfer);
-            }
-        }
         $dataTamu->delete();
         $this->flushCaches($kosan);
 
-        return back()->with('success', 'Data penyewa berhasil dihapus.');
+        return back()->with('success', 'Data penyewa berhasil diarsipkan.');
     }
 }

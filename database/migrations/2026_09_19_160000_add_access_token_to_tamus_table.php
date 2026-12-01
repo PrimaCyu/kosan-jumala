@@ -15,10 +15,14 @@ return new class extends Migration
             $table->string('access_token', 64)->nullable()->unique()->after('status');
         });
 
-        // Backfill existing records with tokens
-        $tamus = \App\Models\Tamu::whereNull('access_token')->get();
+        // Backfill existing records with tokens using Query Builder to remain independent of model SoftDeletes
+        $tamus = \Illuminate\Support\Facades\DB::table('tamus')
+            ->whereNull('access_token')
+            ->get(['id']);
         foreach ($tamus as $tamu) {
-            $tamu->update(['access_token' => bin2hex(random_bytes(32))]);
+            \Illuminate\Support\Facades\DB::table('tamus')
+                ->where('id', $tamu->id)
+                ->update(['access_token' => bin2hex(random_bytes(32))]);
         }
     }
 

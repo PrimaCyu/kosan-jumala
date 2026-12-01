@@ -2,20 +2,29 @@
 
 namespace Tests\Feature;
 
+use App\Mail\BookingApprovedMail;
+use App\Mail\BookingConfirmationMail;
+use App\Mail\BookingRejectedMail;
+use App\Models\BookingPayment;
 use App\Models\PaymentMethod;
 use App\Models\PriceKamar;
+use App\Models\ProductImageKosan;
 use App\Models\ProductKamarImageKosan;
 use App\Models\ProductKamarKosan;
 use App\Models\ProductKosan;
 use App\Models\Tamu;
 use App\Models\User;
+use App\Rules\TurnstileRule;
 use App\Support\HtmlSanitizer;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
 class ComprehensiveSystemTest extends TestCase
@@ -779,6 +788,547 @@ class ComprehensiveSystemTest extends TestCase
         $this->put(route('admin.booking.approve', $booking->id))->assertSessionHas('success');
         $this->put(route('admin.booking.approve', $booking->id))->assertSessionHas('success');
 
-        Mail::assertSent(\App\Mail\BookingApprovedMail::class, 1);
+        Mail::assertQueued(\App\Mail\BookingApprovedMail::class, 1);
+    }
+
+    public function test_super_admin_cannot_demote_self_or_last_super_admin(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $res = $this->put(route('admin.users.update', $this->superAdmin->id), [
+            'name'  => $this->superAdmin->name,
+            'email' => $this->superAdmin->email,
+            'role'  => 'admin',
+        ]);
+        $res->assertSessionHas('failed');
+
+        $this->superAdmin->refresh();
+        $this->assertEquals('super_admin', $this->superAdmin->role);
+    }
+
+    public function test_admin_can_record_manual_tenant_and_early_checkout_without_deleting_history(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $manualRes = $this->post(route('admin.kamar.tamu.manual', $this->kamarA->id), [
+            'name'           => 'Tamu Walk-In Offline',
+            'telp'           => '081999111222',
+            'email'          => 'walkin@example.com',
+            'start_date'     => now()->toDateString(),
+            'bulan'          => 1,
+            'tahun'          => 0,
+            'payment_method' => 'cash',
+        ]);
+        $manualRes->assertSessionHas('success');
+
+        $tamu = Tamu::where('email', 'walkin@example.com')->first();
+        $this->assertNotNull($tamu);
+        $this->assertEquals('approved', $tamu->status);
+        $this->assertEquals(1008000.0, (float) $tamu->total_price);
+
+        $this->kamarA->refresh();
+        $this->assertEquals('terisi', $this->kamarA->room_status);
+
+        // Early checkout: room immediately becomes tersedia/kosong, while Tamu & total_price stay intact
+        $checkoutRes = $this->patch(route('admin.kamar.tamu.checkout', [$this->kamarA->id, $tamu->id]));
+        $checkoutRes->assertSessionHas('success');
+
+        $tamu->refresh();
+        $this->kamarA->refresh();
+
+        $this->assertEquals('kosong', $this->kamarA->room_status);
+        $this->assertEquals('approved', $tamu->status);
+        $this->assertEquals(1008000.0, (float) $tamu->total_price);
+    }
+
+    public function test_admin_alerts_partial_renders_warning_flash_and_main_layout_has_video_scripts(): void
+    {
+        session()->flash('warning', 'Tidak ada foto yang diunggah.');
+        $alertHtml = view('backend.dashboard.kosan.kamar.partials.alerts')->render();
+        $this->assertStringContainsString('alert-warning', $alertHtml);
+        $this->assertStringContainsString('Tidak ada foto yang diunggah.', $alertHtml);
+
+        $this->actingAs($this->superAdmin);
+        $editKamarHtml = $this->get(route('admin.kamar.create'));
+        $editKamarHtml->assertStatus(200);
+        $editKamarHtml->assertSee('detectVideoProvider', false);
+        $editKamarHtml->assertSee('video-file-input', false);
+    }
+
+    public function test_properti_multi_image_upload_renders_frontend_slider_and_supports_deletion(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $images = [
+            UploadedFile::fake()->image('fasad.jpg', 1200, 900),
+            UploadedFile::fake()->image('lobi.jpg', 1200, 900),
+            UploadedFile::fake()->image('dapur.png', 1000, 1250),
+        ];
+
+        $uploadRes = $this->put(route('admin.properti.update'), [
+            'title'   => $this->kosan->title,
+            'wilayah' => $this->kosan->wilayah,
+            'images'  => $images,
+        ]);
+        $uploadRes->assertSessionHas('success');
+
+        $savedImages = ProductImageKosan::where('product_kosan_id', $this->kosan->id)
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(3, $savedImages);
+        foreach ($savedImages as $img) {
+            Storage::disk('public')->assertExists($img->image);
+        }
+
+        $editRes = $this->get(route('admin.properti.edit'));
+        $editRes->assertStatus(200);
+        $editRes->assertSee('Foto Utama');
+        foreach ($savedImages as $img) {
+            $editRes->assertSee($img->image, false);
+        }
+
+        Cache::flush();
+        $homeRes = $this->get(route('home'));
+        $homeRes->assertStatus(200);
+        $homeRes->assertSee('data-prop-slider', false);
+        $homeRes->assertSee('class="jl-slider-btn jl-slider-btn-next"', false);
+        $homeRes->assertSee('1 / 3', false);
+        foreach ($savedImages as $img) {
+            $homeRes->assertSee($img->image, false);
+        }
+
+        // Delete 2 of 3 images and confirm single image renders statically without slider controls
+        $toDelete = [$savedImages[1]->id, $savedImages[2]->id];
+        $deletedPaths = [$savedImages[1]->image, $savedImages[2]->image];
+        $remaining = $savedImages[0];
+
+        $deleteRes = $this->put(route('admin.properti.update'), [
+            'title'         => $this->kosan->title,
+            'wilayah'       => $this->kosan->wilayah,
+            'delete_images' => $toDelete,
+        ]);
+        $deleteRes->assertSessionHas('success');
+
+        $this->assertEquals(1, ProductImageKosan::where('product_kosan_id', $this->kosan->id)->count());
+        foreach ($deletedPaths as $deletedPath) {
+            Storage::disk('public')->assertMissing($deletedPath);
+        }
+        Storage::disk('public')->assertExists($remaining->image);
+
+        Cache::flush();
+        $homeSingleRes = $this->get(route('home'));
+        $homeSingleRes->assertStatus(200);
+        $homeSingleRes->assertSee($remaining->image, false);
+        $homeSingleRes->assertDontSee('class="jl-slider-btn jl-slider-btn-next"', false);
+        $homeSingleRes->assertDontSee('1 / 3', false);
+    }
+
+    public function test_paid_or_cod_pending_booking_respects_24_hour_sla_while_unpaid_expires_in_2_hours(): void
+    {
+        Mail::fake();
+
+        $unpaid3h = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Unpaid 3h',
+            'email'                  => 'unpaid3h@example.com',
+            'telp'                   => '08111111101',
+            'start_date'             => now()->addDays(10)->format('Y-m-d'),
+            'end_date'               => now()->addDays(40)->format('Y-m-d'),
+            'start_time'             => '10:00',
+            'payment_method'         => 'transfer',
+            'total_price'            => 1008000,
+            'status'                 => 'pending',
+        ]);
+        Tamu::where('id', $unpaid3h->id)->update(['created_at' => now()->subHours(3)]);
+
+        $paid3h = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Paid 3h',
+            'email'                  => 'paid3h@example.com',
+            'telp'                   => '08111111102',
+            'start_date'             => now()->addDays(50)->format('Y-m-d'),
+            'end_date'               => now()->addDays(80)->format('Y-m-d'),
+            'start_time'             => '10:00',
+            'payment_method'         => 'transfer',
+            'proof_of_transfer'      => 'tamu/proof-of-transfer/paid3h.png',
+            'total_price'            => 1008000,
+            'status'                 => 'pending',
+        ]);
+        Tamu::where('id', $paid3h->id)->update(['created_at' => now()->subHours(3)]);
+
+        $cod3h = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'COD 3h',
+            'email'                  => 'cod3h@example.com',
+            'telp'                   => '08111111103',
+            'start_date'             => now()->addDays(90)->format('Y-m-d'),
+            'end_date'               => now()->addDays(120)->format('Y-m-d'),
+            'start_time'             => '10:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1008000,
+            'status'                 => 'pending',
+        ]);
+        Tamu::where('id', $cod3h->id)->update(['created_at' => now()->subHours(3)]);
+
+        $paid25h = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Paid 25h',
+            'email'                  => 'paid25h@example.com',
+            'telp'                   => '08111111104',
+            'start_date'             => now()->addDays(130)->format('Y-m-d'),
+            'end_date'               => now()->addDays(160)->format('Y-m-d'),
+            'start_time'             => '10:00',
+            'payment_method'         => 'transfer',
+            'proof_of_transfer'      => 'tamu/proof-of-transfer/paid25h.png',
+            'total_price'            => 1008000,
+            'status'                 => 'pending',
+        ]);
+        Tamu::where('id', $paid25h->id)->update(['created_at' => now()->subHours(25)]);
+
+        Artisan::call('kosan:expire-pending', ['--hours' => 2, '--paid-hours' => 24]);
+
+        $this->assertEquals('reject', $unpaid3h->fresh()->status);
+        $this->assertEquals('pending', $paid3h->fresh()->status);
+        $this->assertEquals('pending', $cod3h->fresh()->status);
+        $this->assertEquals('reject', $paid25h->fresh()->status);
+
+        Mail::assertQueued(BookingRejectedMail::class, 2);
+    }
+
+    public function test_shared_room_image_path_is_kept_until_last_referencing_row_is_deleted(): void
+    {
+        Storage::fake('public');
+        $sharedPath = 'kamar/shared-room-photo.jpg';
+        Storage::disk('public')->put($sharedPath, 'fake-image-content');
+
+        $kamarB = ProductKamarKosan::create([
+            'product_kosan_id' => $this->kosan->id,
+            'room'             => 'Kamar 102 Shared',
+        ]);
+
+        $img1 = ProductKamarImageKosan::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'image'                  => $sharedPath,
+        ]);
+        $img2 = ProductKamarImageKosan::create([
+            'product_kamar_kosan_id' => $kamarB->id,
+            'image'                  => $sharedPath,
+        ]);
+
+        $img1->delete();
+        Storage::disk('public')->assertExists($sharedPath);
+
+        $img2->delete();
+        Storage::disk('public')->assertMissing($sharedPath);
+    }
+
+    public function test_proof_of_transfer_is_served_only_from_private_disk(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        $this->actingAs($this->superAdmin);
+
+        Storage::disk('public')->put('tamu/proof-of-transfer/legacy-public.png', 'public-bytes');
+        $publicTamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Tamu Legacy Public',
+            'email'                  => 'legacypub@example.com',
+            'telp'                   => '08123456001',
+            'start_date'             => now()->addDays(2)->format('Y-m-d'),
+            'end_date'               => now()->addDays(32)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'transfer',
+            'proof_of_transfer'      => 'tamu/proof-of-transfer/legacy-public.png',
+            'total_price'            => 1008000,
+            'status'                 => 'pending',
+        ]);
+
+        // Never fall back to public disk
+        $this->get(route('admin.booking.proof', $publicTamu->id))->assertStatus(404);
+
+        Storage::disk('local')->put('tamu/proof-of-transfer/private-proof.png', 'private-bytes');
+        $privateTamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Tamu Private Proof',
+            'email'                  => 'privateproof@example.com',
+            'telp'                   => '08123456002',
+            'start_date'             => now()->addDays(40)->format('Y-m-d'),
+            'end_date'               => now()->addDays(70)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'transfer',
+            'proof_of_transfer'      => 'tamu/proof-of-transfer/private-proof.png',
+            'total_price'            => 1008000,
+            'status'                 => 'pending',
+        ]);
+
+        $this->get(route('admin.booking.proof', $privateTamu->id))->assertStatus(200);
+    }
+
+    public function test_checkout_preserves_dates_and_reject_guard_blocks_approved_booking(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $origStart = now()->subDays(5)->format('Y-m-d');
+        $origEnd = now()->addDays(25)->format('Y-m-d');
+
+        $tamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Penghuni Checkout Audit',
+            'email'                  => 'checkout-audit@example.com',
+            'telp'                   => '08123456780',
+            'start_date'             => $origStart,
+            'end_date'               => $origEnd,
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1008000,
+            'status'                 => 'approved',
+        ]);
+
+        // Approved booking cannot be rejected directly
+        $rejectRes = $this->put(route('admin.booking.reject', $tamu->id), [
+            'rejection_reason' => 'Coba tolak',
+        ]);
+        $rejectRes->assertSessionHas('failed');
+        $this->assertEquals('approved', $tamu->fresh()->status);
+
+        // Non-destructive checkout sets checked_out_at while keeping start_date & end_date intact
+        $this->patch(route('admin.kamar.tamu.checkout', [$this->kamarA->id, $tamu->id]))
+            ->assertSessionHas('success');
+
+        $tamu->refresh();
+        $this->kamarA->refresh();
+
+        $this->assertNotNull($tamu->checked_out_at);
+        $this->assertEquals($origStart, $tamu->start_date->format('Y-m-d'));
+        $this->assertEquals($origEnd, $tamu->end_date->format('Y-m-d'));
+        $this->assertEquals('kosong', $this->kamarA->room_status);
+
+        // New tenant can book immediately on freed dates
+        Mail::fake();
+        $newBookingRes = $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'           => 'Penghuni Pengganti',
+            'telp'           => '081234567899',
+            'email'          => 'pengganti@example.com',
+            'start_date'     => now()->addDays(1)->format('Y-m-d'),
+            'start_time'     => '12:00',
+            'bulan'          => 1,
+            'payment_method' => 'cash',
+        ]);
+        $newBookingRes->assertSessionDoesntHaveErrors();
+        $this->assertDatabaseHas('tamus', ['email' => 'pengganti@example.com']);
+    }
+
+    public function test_renewal_preserves_old_proof_records_booking_payments_and_dashboard_uses_paid_at(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->superAdmin);
+
+        Storage::disk('local')->put('tamu/proof-of-transfer/old-proof.png', 'old-bytes');
+
+        $tamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Penghuni Perpanjang',
+            'email'                  => 'perpanjang@example.com',
+            'telp'                   => '081234567888',
+            'start_date'             => now()->subDays(10)->format('Y-m-d'),
+            'end_date'               => now()->addDays(10)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'transfer',
+            'proof_of_transfer'      => 'tamu/proof-of-transfer/old-proof.png',
+            'total_price'            => 1008000,
+            'status'                 => 'approved',
+        ]);
+
+        BookingPayment::create([
+            'tamu_id'        => $tamu->id,
+            'type'           => 'initial',
+            'payment_method' => 'transfer',
+            'amount'         => 1008000,
+            'paid_at'        => now()->subMonths(2),
+        ]);
+
+        $newProof = UploadedFile::fake()->image('new-renewal.png');
+        $this->put(route('admin.kamar.tamu.renew', [$this->kamarA->id, $tamu->id]), [
+            'bulan'             => 1,
+            'payment_method'    => 'transfer',
+            'proof_of_transfer' => $newProof,
+        ])->assertSessionHas('success');
+
+        // Old proof file is preserved rather than deleted
+        Storage::disk('local')->assertExists('tamu/proof-of-transfer/old-proof.png');
+        $renewalPayment = BookingPayment::where('tamu_id', $tamu->id)->where('type', 'renewal')->first();
+        $this->assertNotNull($renewalPayment);
+        $this->assertEquals(1008000.0, (float) $renewalPayment->amount);
+        Storage::disk('local')->assertExists($renewalPayment->proof_of_transfer);
+
+        // Dashboard reflects current month renewal payment separately from past month payment
+        $dashRes = $this->get(route('admin.dashboard'));
+        $dashRes->assertStatus(200);
+        $dashRes->assertViewHas('currentMonthRevenue', fn ($rev) => (float) $rev === 1008000.0);
+        $dashRes->assertViewHas('totalRevenue', fn ($rev) => (float) $rev === 2016000.0);
+    }
+
+    public function test_booking_validates_past_date_telp_inclusive_overlap_and_stores_breakdown(): void
+    {
+        Mail::fake();
+
+        // Past start_date rejected
+        $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'           => 'Tamu Kemarin',
+            'telp'           => '08123456789',
+            'email'          => 'kemarin@example.com',
+            'start_date'     => now()->subDay()->format('Y-m-d'),
+            'start_time'     => '12:00',
+            'bulan'          => 1,
+            'payment_method' => 'cash',
+        ])->assertSessionHasErrors('start_date');
+
+        // Invalid phone rejected
+        $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'           => 'Tamu Telp Salah',
+            'telp'           => 'not-a-phone',
+            'email'          => 'telp@example.com',
+            'start_date'     => now()->addDays(2)->format('Y-m-d'),
+            'start_time'     => '12:00',
+            'bulan'          => 1,
+            'payment_method' => 'cash',
+        ])->assertSessionHasErrors('telp');
+
+        // Valid booking persists full price breakdown
+        $startStr = now()->addDays(5)->format('Y-m-d');
+        $endStr = \Carbon\Carbon::parse($startStr)->addMonthsNoOverflow(1)->format('Y-m-d');
+
+        $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'           => 'Tamu Breakdown',
+            'telp'           => '081234567890',
+            'email'          => 'breakdown@example.com',
+            'start_date'     => $startStr,
+            'start_time'     => '13:00',
+            'bulan'          => 1,
+            'payment_method' => 'cash',
+        ])->assertRedirect();
+
+        $saved = Tamu::where('email', 'breakdown@example.com')->first();
+        $this->assertNotNull($saved);
+        $this->assertEquals(1000000.0, (float) $saved->base_price);
+        $this->assertEquals(100000.0, (float) $saved->discount_amount);
+        $this->assertEquals(12.0, (float) $saved->ppn_percentage);
+        $this->assertEquals(108000.0, (float) $saved->ppn_amount);
+        $this->assertEquals(1008000.0, (float) $saved->total_price);
+
+        // Inclusive date boundary (starting on the exact end_date of an existing booking) is blocked
+        $this->post(route('tamu.booking', $this->kamarA->id), [
+            'name'           => 'Tamu Overlap Ujung',
+            'telp'           => '081234567891',
+            'email'          => 'overlap-ujung@example.com',
+            'start_date'     => $endStr,
+            'start_time'     => '13:00',
+            'bulan'          => 1,
+            'payment_method' => 'cash',
+        ])->assertSessionHas('failed');
+    }
+
+    public function test_booking_mailables_are_queued_and_approved_mail_lazily_generates_pdf(): void
+    {
+        $this->assertTrue(in_array(ShouldQueue::class, class_implements(BookingConfirmationMail::class)));
+        $this->assertTrue(in_array(ShouldQueue::class, class_implements(BookingApprovedMail::class)));
+        $this->assertTrue(in_array(ShouldQueue::class, class_implements(BookingRejectedMail::class)));
+
+        $tamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Tamu Lazy PDF',
+            'email'                  => 'lazypdf@example.com',
+            'telp'                   => '081234567811',
+            'start_date'             => now()->addDays(2)->format('Y-m-d'),
+            'end_date'               => now()->addDays(32)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1008000,
+            'status'                 => 'approved',
+        ]);
+
+        $mail = new BookingApprovedMail($tamu);
+        $attachments = $mail->attachments();
+        $this->assertCount(1, $attachments);
+
+        $rawData = $attachments[0]->attachWith(fn ($path) => null, fn ($data) => $data());
+        $this->assertIsString($rawData);
+        $this->assertStringStartsWith('%PDF', $rawData);
+    }
+
+    public function test_turnstile_rule_rejects_http_400_and_production_dummy_keys(): void
+    {
+        // HTTP 400 client error must fail verification (not fail-open)
+        Http::fake([
+            'https://challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response(['success' => false], 400),
+        ]);
+
+        config(['services.turnstile.enabled' => true]);
+        config(['services.turnstile.secret_key' => 'real-secret-key-for-test']);
+
+        $validator = Validator::make(
+            ['cf-turnstile-response' => 'invalid-token'],
+            ['cf-turnstile-response' => ['required', new TurnstileRule]]
+        );
+        $this->assertTrue($validator->fails());
+
+        // Production environment must reject dummy Cloudflare test key
+        $origEnv = $this->app['env'];
+        $this->app['env'] = 'production';
+        try {
+            config(['services.turnstile.secret_key' => '1x00000000000000000000000000000000AA']);
+            $prodValidator = Validator::make(
+                ['cf-turnstile-response' => 'any-token'],
+                ['cf-turnstile-response' => ['required', new TurnstileRule]]
+            );
+            $this->assertTrue($prodValidator->fails());
+        } finally {
+            $this->app['env'] = $origEnv;
+        }
+    }
+
+    public function test_admin_layout_uses_jl_design_system_and_lazy_stacks_summernote_only_for_editors(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $dashRes = $this->get(route('admin.dashboard'));
+        $dashRes->assertStatus(200);
+        $dashRes->assertSee('jl-admin.css', false);
+        $dashRes->assertDontSee('adminlte', false);
+        $dashRes->assertSee('data-jl-toggle-sidebar', false);
+        $dashRes->assertDontSee('sweetalert2', false);
+        $dashRes->assertDontSee('summernote-lite.min.js', false);
+        $dashRes->assertDontSee('jquery-3.6.0.min.js', false);
+
+        $createRes = $this->get(route('admin.kamar.create'));
+        $createRes->assertStatus(200);
+        $createRes->assertSee('summernote-lite.min.js', false);
+        $createRes->assertSee('jquery-3.6.0.min.js', false);
+        $createRes->assertSee('id="kamarImagesInput" class="d-none"', false);
+        $createRes->assertSee('id="btnResetKamarImages"', false);
+
+        $propRes = $this->get(route('admin.properti.edit'));
+        $propRes->assertStatus(200);
+        $propRes->assertSee('summernote-lite.min.js', false);
+        $propRes->assertSee('jquery-3.6.0.min.js', false);
+    }
+
+    public function test_frontend_drops_dead_cdn_adds_reset_filter_and_throttles_kamar_detail_views(): void
+    {
+        $homeRes = $this->get(route('home'));
+        $homeRes->assertStatus(200);
+        $homeRes->assertDontSee('sweetalert2', false);
+
+        $emptySearchRes = $this->get(route('home', ['search' => 'kamar-tidak-ditemukan-xyz']));
+        $emptySearchRes->assertStatus(200);
+        $emptySearchRes->assertSee('Tidak Ada Kamar Sesuai Pencarian');
+        $emptySearchRes->assertSee('Reset Filter');
+
+        $initialViews = (int) $this->kamarA->views;
+        $this->get(route('kamar.detail', $this->kamarA->id))->assertStatus(200);
+        $this->get(route('kamar.detail', $this->kamarA->id))->assertStatus(200);
+
+        $this->assertEquals($initialViews + 1, (int) $this->kamarA->fresh()->views);
     }
 }

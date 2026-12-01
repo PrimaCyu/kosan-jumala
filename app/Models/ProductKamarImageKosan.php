@@ -15,7 +15,16 @@ class ProductKamarImageKosan extends Model
         parent::boot();
 
         static::deleting(function ($imageModel) {
-            if ($imageModel->image && Storage::disk('public')->exists($imageModel->image)) {
+            if (!$imageModel->image) {
+                return;
+            }
+
+            // Hanya hapus file fisik jika tidak lagi direferensikan oleh kamar lain (mis. hasil multi-room generator)
+            $isShared = static::where('image', $imageModel->image)
+                ->where('id', '!=', $imageModel->id)
+                ->exists();
+
+            if (!$isShared && Storage::disk('public')->exists($imageModel->image)) {
                 Storage::disk('public')->delete($imageModel->image);
             }
         });

@@ -3,14 +3,16 @@
 namespace App\Mail;
 
 use App\Models\Tamu;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-class BookingApprovedMail extends Mailable
+class BookingApprovedMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
@@ -21,7 +23,7 @@ class BookingApprovedMail extends Mailable
     /**
      * Create a new message instance (Email Persetujuan Booking & Lampiran PDF Kwitansi).
      */
-    public function __construct(Tamu $tamu, string $pdfOutput, ?string $waNumber = null)
+    public function __construct(Tamu $tamu, ?string $pdfOutput = null, ?string $waNumber = null)
     {
         $this->tamu = $tamu;
         $this->pdfOutput = $pdfOutput;
@@ -62,7 +64,14 @@ class BookingApprovedMail extends Mailable
         $filename = 'Bukti-Reservasi-Lunas-Kos-' . str_pad($this->tamu->id, 5, '0', STR_PAD_LEFT) . '.pdf';
 
         return [
-            Attachment::fromData(fn () => $this->pdfOutput, $filename)
+            Attachment::fromData(function () {
+                if ($this->pdfOutput !== null && $this->pdfOutput !== '') {
+                    return $this->pdfOutput;
+                }
+
+                $tamu = $this->tamu->loadMissing(['productKamarKosan.productKosan']);
+                return Pdf::loadView('pdf.booking_invoice', ['tamu' => $tamu])->output();
+            }, $filename)
                 ->withMime('application/pdf'),
         ];
     }

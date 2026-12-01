@@ -1,30 +1,32 @@
-@if(session('success'))
-  <div class="alert alert-success alert-dismissible fade show d-flex align-items-center mb-3" role="alert">
-    <i class="bi bi-check2-circle fs-5 me-2.5 text-success flex-shrink-0"></i>
-    <div class="flex-grow-1">{{ session('success') }}</div>
-    <button type="button" class="btn-close ms-2" data-bs-dismiss="alert" aria-label="Close"></button>
-  </div>
-@endif
+@php
+  $flashes = [
+    ['key' => 'success', 'class' => 'alert-success', 'icon' => 'bi-check-circle', 'msg' => session('success')],
+    ['key' => 'warning', 'class' => 'alert-warning', 'icon' => 'bi-exclamation-circle', 'msg' => session('warning')],
+    ['key' => 'error',   'class' => 'alert-danger',  'icon' => 'bi-exclamation-triangle', 'msg' => session('error') ?? session('failed')],
+  ];
+@endphp
 
-@if(session('error') || session('failed'))
-  <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center mb-3" role="alert">
-    <i class="bi bi-exclamation-triangle fs-5 me-2.5 text-danger flex-shrink-0"></i>
-    <div class="flex-grow-1">{{ session('error') ?? session('failed') }}</div>
-    <button type="button" class="btn-close ms-2" data-bs-dismiss="alert" aria-label="Close"></button>
-  </div>
-@endif
+@foreach($flashes as $flash)
+  @if($flash['msg'])
+    <div class="alert {{ $flash['class'] }} alert-dismissible fade show" role="alert">
+      <i class="bi {{ $flash['icon'] }}"></i>
+      <div class="flex-grow-1">{{ $flash['msg'] }}</div>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+    </div>
+  @endif
+@endforeach
 
 @if(isset($errors) && $errors->any())
-  <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
-    <div class="d-flex align-items-center mb-1">
-      <i class="bi bi-exclamation-octagon fs-5 me-2 text-danger flex-shrink-0"></i>
-      <strong>Periksa kembali isian formulir:</strong>
+  <div class="alert alert-danger alert-dismissible fade show" role="alert">
+    <i class="bi bi-exclamation-octagon"></i>
+    <div class="flex-grow-1">
+      <strong>Periksa kembali isian formulir</strong>
+      <ul class="mb-0 mt-1 ps-3 fs-8">
+        @foreach($errors->all() as $err)
+          <li>{{ $err }}</li>
+        @endforeach
+      </ul>
     </div>
-    <ul class="mb-0 ps-4 fs-8">
-      @foreach ($errors->all() as $err)
-        <li>{{ $err }}</li>
-      @endforeach
-    </ul>
-    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
   </div>
 @endif

@@ -105,7 +105,6 @@ class HomeController extends Controller
         }
 
         $today = now()->toDateString();
-        $cutoff = now()->subHours(2);
 
         $kamar = ProductKamarKosan::with([
             'productKosan.productImageKosan',
@@ -119,14 +118,16 @@ class HomeController extends Controller
             },
             'productKamarImageKosan',
             'priceKamar',
-            'tamu' => function ($t) use ($today, $cutoff) {
-                $t->where(function ($q) use ($today) {
-                    $q->where('status', 'approved')
-                      ->whereDate('end_date', '>=', $today);
-                })->orWhere(function ($q) use ($cutoff) {
-                    $q->where('status', 'pending')
-                      ->where('created_at', '>=', $cutoff);
-                });
+            'tamu' => function ($t) use ($today) {
+                $t->whereNull('checked_out_at')
+                  ->where(function ($outer) use ($today) {
+                      $outer->where(function ($q) use ($today) {
+                          $q->where('status', 'approved')
+                            ->whereDate('end_date', '>=', $today);
+                      })->orWhere(function ($q) {
+                          $q->activePending();
+                      });
+                  });
             },
         ])->findOrFail($product_kamar_kosan);
 
@@ -135,7 +136,11 @@ class HomeController extends Controller
                 ->with('failed', 'Mohon maaf, unit kamar tersebut saat ini sedang tidak tersedia.');
         }
 
-        $kamar->increment('views');
+        $viewedSessionKey = 'viewed_kamar_' . $kamar->id;
+        if (!request()->session()->has($viewedSessionKey)) {
+            $kamar->increment('views');
+            request()->session()->put($viewedSessionKey, true);
+        }
 
         return view('frontend.kosan.kamar.detail-kamar', compact('kamar'));
     }
@@ -156,8 +161,11 @@ class HomeController extends Controller
         $bookedRanges = [];
         if ($kamar && $kamar->tamu) {
             foreach ($kamar->tamu as $t) {
-                $isStalePending = ($t->status === 'pending' && $t->created_at && $t->created_at->lt(now()->subHours(2)));
-                if (!$isStalePending && in_array(strtolower($t->status), ['approved', 'pending']) && $t->start_date && $t->end_date) {
+                if (!is_null($t->checked_out_at)) {
+                    continue;
+                }
+                $isActiveOccupant = $t->status === 'approved' || $t->isActivePending();
+                if ($isActiveOccupant && $t->start_date && $t->end_date) {
                     $sDate = \Carbon\Carbon::parse($t->start_date)->format('Y-m-d');
                     $eDate = \Carbon\Carbon::parse($t->end_date)->format('Y-m-d');
                     $bookedRanges[] = [
@@ -206,13 +214,7 @@ class HomeController extends Controller
         $kamar = ProductKamarKosan::findOrFail($id);
 
         $tamu = $kamar->tamu()
-            ->where(function ($q) {
-                $q->where('status', 'approved')
-                  ->orWhere(function ($qp) {
-                      $qp->where('status', 'pending')
-                         ->where('created_at', '>=', now()->subHours(2));
-                  });
-            })
+            ->occupyingDates()
             ->whereDate('end_date', '>=', now()->toDateString())
             ->select('start_date', 'end_date')
             ->get();

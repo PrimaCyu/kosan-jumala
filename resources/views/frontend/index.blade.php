@@ -15,6 +15,21 @@
     $ppnLabel = rtrim(rtrim(number_format($ppnRate, 2, ',', ''), '0'), ',');
     if ($ppnLabel === '') { $ppnLabel = '0'; }
 
+    $propertyImages = collect($property?->productImageKosan ?? [])
+        ->sortBy('id')
+        ->pluck('image')
+        ->map(fn ($path) => trim((string) $path))
+        ->filter()
+        ->map(fn ($path) => asset('storage/' . $path))
+        ->values();
+
+    if ($propertyImages->isEmpty()) {
+        $propertyImages = collect([asset('logo.jpeg')]);
+    }
+
+    $heroImage = $propertyImages->first();
+    $hasMultiplePropertyImages = $propertyImages->count() > 1;
+
     $rawGmaps = trim((string) ($property?->gmaps ?? ''));
     $defaultMapQuery = rawurlencode($propertyTitle . ' ' . $propertyAddress);
     $mapsUrl = 'https://www.google.com/maps/search/?api=1&query=' . $defaultMapQuery;
@@ -57,7 +72,7 @@
     <meta property="og:url" content="{{ url('/') }}">
     <meta property="og:title" content="{{ $propertyTitle }} | Premium Female Residence Malang">
     <meta property="og:description" content="Hunian kos khusus putri di {{ $propertyAddress }}.">
-    <meta property="og:image" content="{{ asset('logo.jpeg') }}">
+    <meta property="og:image" content="{{ $heroImage }}">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -68,8 +83,6 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="icon" href="{{ asset('logo.jpeg') }}">
-
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
     <style>
         :root {
@@ -171,24 +184,170 @@
 
         .jl-hero-image {
             position: relative;
-            overflow: clip;
+            isolation: isolate;
+            z-index: 1;
+            width: 100%;
+            aspect-ratio: 4 / 5;
+            min-height: 300px;
+            max-height: 440px;
+            overflow: hidden;
             border-radius: 180px 180px 24px 24px;
             border: 5px solid rgba(201,164,92,.65);
             box-shadow: 0 25px 65px rgba(59,35,20,.25);
+            background: #2C190E;
         }
 
-        .jl-hero-image img {
+        @media (max-width: 639px) {
+            .jl-hero-image {
+                min-height: 270px;
+                max-height: 360px;
+            }
+        }
+
+        .jl-about-gallery {
+            position: relative;
+            isolation: isolate;
+            z-index: 1;
             width: 100%;
-            height: 100%;
-            object-fit: cover;
-            transition: transform .7s ease;
+            height: 300px;
+            border-radius: 1.5rem;
+            overflow: hidden;
+            background: rgba(217,154,168,.2);
+            border: 1px solid var(--jl-border);
         }
 
-        .jl-hero-image:hover img {
-            transform: scale(1.04);
+        @media (min-width: 640px) {
+            .jl-about-gallery {
+                height: 380px;
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .jl-about-gallery {
+                height: 420px;
+            }
+        }
+
+        .jl-prop-slide {
+            position: absolute;
+            inset: 0;
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            object-position: center !important;
+            opacity: 0;
+            transition: opacity .75s ease, transform 1s ease;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .jl-prop-slide.is-active {
+            opacity: 1;
+            z-index: 2;
+        }
+
+        .jl-hero-image:hover .jl-prop-slide.is-active,
+        .jl-about-gallery:hover .jl-prop-slide.is-active {
+            transform: scale(1.03);
+        }
+
+        .jl-slider-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 8;
+            width: 34px;
+            height: 34px;
+            border-radius: 9999px;
+            border: 1px solid rgba(255,248,241,.28);
+            background: rgba(59,35,20,.68);
+            color: var(--jl-ivory);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            cursor: pointer;
+            backdrop-filter: blur(6px);
+            transition: opacity .2s ease, background .2s ease, border-color .2s ease;
+        }
+
+        .jl-about-gallery .jl-slider-btn {
+            top: 42%;
+        }
+
+        @media (hover: hover) {
+            .jl-slider-btn {
+                opacity: 0;
+            }
+            .jl-hero-image:hover .jl-slider-btn,
+            .jl-hero-image:focus-within .jl-slider-btn,
+            .jl-about-gallery:hover .jl-slider-btn,
+            .jl-about-gallery:focus-within .jl-slider-btn {
+                opacity: 1;
+            }
+        }
+
+        .jl-slider-btn:hover,
+        .jl-slider-btn:focus-visible {
+            background: var(--jl-brown);
+            border-color: var(--jl-gold);
+            color: var(--jl-gold);
+            outline: none;
+        }
+
+        .jl-slider-btn-prev {
+            left: 12px;
+        }
+
+        .jl-slider-btn-next {
+            right: 12px;
+        }
+
+        .jl-slider-controls {
+            position: absolute;
+            z-index: 8;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 10px;
+            border-radius: 9999px;
+            background: rgba(59,35,20,.72);
+            border: 1px solid rgba(201,164,92,.35);
+            backdrop-filter: blur(8px);
+        }
+
+        .jl-slider-dots {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .jl-slider-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 9999px;
+            border: none;
+            padding: 0;
+            background: rgba(255,248,241,.45);
+            cursor: pointer;
+            transition: width .25s ease, background .25s ease;
+        }
+
+        .jl-slider-dot.is-active {
+            width: 18px;
+            background: var(--jl-gold);
+        }
+
+        .jl-slider-counter {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--jl-ivory);
+            letter-spacing: .04em;
+            line-height: 1;
         }
 
         .jl-hero-label {
+            z-index: 20;
             backdrop-filter: blur(12px);
             background: rgba(255,248,241,.94);
         }
@@ -312,7 +471,7 @@
 
     {{-- SUCCESS NOTIFICATION --}}
     @if (session('success'))
-        <div id="flash-success-modal" class="fixed inset-0 bg-[#3B2314]/75 z-[999] flex items-center justify-center p-4">
+        <div id="flash-success-modal" class="fixed inset-0 bg-[#3B2314]/75 z-[10050] flex items-center justify-center p-4">
             <div class="bg-[#FFF8F1] w-full max-w-md rounded-3xl p-7 shadow-2xl relative border border-[#C9A45C]">
                 <button type="button"
                     onclick="this.closest('#flash-success-modal').remove()"
@@ -332,7 +491,7 @@
 
     {{-- FAILED NOTIFICATION --}}
     @if (session('failed'))
-        <div id="flash-failed-modal" class="fixed inset-0 bg-[#3B2314]/75 z-[999] flex items-center justify-center p-4">
+        <div id="flash-failed-modal" class="fixed inset-0 bg-[#3B2314]/75 z-[10050] flex items-center justify-center p-4">
             <div class="bg-[#FFF8F1] w-full max-w-md rounded-3xl p-7 shadow-2xl relative border border-[#D99AA8]">
                 <button type="button"
                     onclick="this.closest('#flash-failed-modal').remove()"
@@ -354,16 +513,6 @@
         @include('frontend.navbar')
 
     @php
-        $propertyImage = null;
-
-        $propertyImageModel = $property?->productImageKosan?->first();
-        $propertyImagePath = trim((string) ($propertyImageModel?->image ?? ''));
-        if ($propertyImagePath !== '') {
-            $propertyImage = asset('storage/' . $propertyImagePath);
-        }
-
-        $heroImage = $propertyImage ?: asset('logo.jpeg');
-
         $waNumber = '6282146138847';
 
         $waSosmed = collect($globalSosmed ?? [])->first(function ($s) {
@@ -523,18 +672,46 @@
                     </div>
 
                     {{-- HERO IMAGE --}}
-                    <div class="relative max-w-md mx-auto w-full">
+                    <div class="relative max-w-[390px] mx-auto w-full">
 
-                        <div class="jl-hero-image aspect-[4/5] max-h-[550px]">
+                        <div class="jl-hero-image" @if($hasMultiplePropertyImages) data-prop-slider data-interval="4500" @endif>
 
-                            <img
-                                src="{{ $heroImage }}"
-                                alt="{{ $property?->title ?? 'Jumala Living' }}"
-                                fetchpriority="high">
+                            @foreach($propertyImages as $idx => $imgUrl)
+                                <img
+                                    src="{{ $imgUrl }}"
+                                    alt="{{ $propertyTitle }} - Foto {{ $idx + 1 }}"
+                                    class="jl-prop-slide {{ $idx === 0 ? 'is-active' : '' }}"
+                                    @if($idx === 0) fetchpriority="high" @else loading="lazy" @endif>
+                            @endforeach
+
+                            @if($hasMultiplePropertyImages)
+                                <button type="button" class="jl-slider-btn jl-slider-btn-prev" data-slider-prev aria-label="Foto hunian sebelumnya">
+                                    <i class="fa-solid fa-chevron-left"></i>
+                                </button>
+                                <button type="button" class="jl-slider-btn jl-slider-btn-next" data-slider-next aria-label="Foto hunian berikutnya">
+                                    <i class="fa-solid fa-chevron-right"></i>
+                                </button>
+
+                                <div class="jl-slider-controls bottom-3.5 right-3.5">
+                                    @if($propertyImages->count() <= 5)
+                                        <div class="jl-slider-dots">
+                                            @foreach($propertyImages as $idx => $imgUrl)
+                                                <button type="button"
+                                                    class="jl-slider-dot {{ $idx === 0 ? 'is-active' : '' }}"
+                                                    data-slider-dot="{{ $idx }}"
+                                                    aria-label="Lihat foto hunian {{ $idx + 1 }}"></button>
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        <i class="fa-regular fa-images text-[10px] text-[#C9A45C]"></i>
+                                    @endif
+                                    <span class="jl-slider-counter" data-slider-counter>1 / {{ $propertyImages->count() }}</span>
+                                </div>
+                            @endif
 
                         </div>
 
-                        <div class="jl-hero-label absolute -bottom-5 -left-4 sm:-left-8 rounded-2xl p-4 sm:p-5 shadow-xl border border-[#C9A45C]/40 max-w-[230px]">
+                        <div class="jl-hero-label absolute -bottom-5 -left-4 sm:-left-6 z-20 rounded-2xl p-4 sm:p-5 shadow-xl border border-[#C9A45C]/40 max-w-[230px]">
 
                             <div class="flex items-center gap-3">
 
@@ -556,7 +733,7 @@
 
                         </div>
 
-                        <div class="absolute -top-5 -right-3 sm:-right-8 bg-[#D99AA8] text-[#3B2314] rounded-full w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center shadow-lg rotate-12">
+                        <div class="absolute -top-4 -right-3 sm:-right-6 z-20 bg-[#D99AA8] text-[#3B2314] rounded-full w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center shadow-lg rotate-12">
 
                             <i class="fa-solid fa-heart text-lg mb-1"></i>
 
@@ -694,15 +871,42 @@
 
             <div class="grid lg:grid-cols-[1fr_.92fr] gap-10 lg:gap-16 items-center">
 
-                <div class="relative min-h-[340px] sm:min-h-[430px] rounded-[1.5rem] overflow-x-clip bg-[#D99AA8]/20 border border-[#E9DDD2]">
+                <div class="jl-about-gallery" @if($hasMultiplePropertyImages) data-prop-slider data-interval="5200" @endif>
 
-                    <img
-                        src="{{ $heroImage }}"
-                        alt="{{ $property?->title ?? 'Jumala Living' }}"
-                        loading="lazy"
-                        class="absolute inset-0 w-full h-full object-cover">
+                    @foreach($propertyImages as $idx => $imgUrl)
+                        <img
+                            src="{{ $imgUrl }}"
+                            alt="{{ $propertyTitle }} - Galeri {{ $idx + 1 }}"
+                            loading="lazy"
+                            class="jl-prop-slide {{ $idx === 0 ? 'is-active' : '' }}">
+                    @endforeach
 
-                    <div class="absolute bottom-5 left-5 right-5 bg-[#FFFCF8]/95 backdrop-blur-sm rounded-xl p-4 border border-[#FFF8F1]/70">
+                    @if($hasMultiplePropertyImages)
+                        <button type="button" class="jl-slider-btn jl-slider-btn-prev" data-slider-prev aria-label="Foto hunian sebelumnya">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <button type="button" class="jl-slider-btn jl-slider-btn-next" data-slider-next aria-label="Foto hunian berikutnya">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+
+                        <div class="jl-slider-controls top-3.5 right-3.5">
+                            @if($propertyImages->count() <= 5)
+                                <div class="jl-slider-dots">
+                                    @foreach($propertyImages as $idx => $imgUrl)
+                                        <button type="button"
+                                            class="jl-slider-dot {{ $idx === 0 ? 'is-active' : '' }}"
+                                            data-slider-dot="{{ $idx }}"
+                                            aria-label="Lihat foto hunian {{ $idx + 1 }}"></button>
+                                    @endforeach
+                                </div>
+                            @else
+                                <i class="fa-regular fa-images text-[10px] text-[#C9A45C]"></i>
+                            @endif
+                            <span class="jl-slider-counter" data-slider-counter>1 / {{ $propertyImages->count() }}</span>
+                        </div>
+                    @endif
+
+                    <div class="absolute bottom-5 left-5 right-5 z-20 bg-[#FFFCF8]/95 backdrop-blur-sm rounded-xl p-4 border border-[#FFF8F1]/70">
 
                         <p class="text-[10px] uppercase tracking-[.18em] text-[#8E7B6D] font-bold">
                             Lokasi Hunian
@@ -1148,21 +1352,42 @@
                         Silakan pilih status atau urutan lain.
                     </p>
 
+                    <button type="button"
+                        id="btn-reset-room-filter"
+                        class="jl-button mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3B2314] text-[#FFF8F1] text-xs font-bold hover:bg-[#C9A45C] hover:text-[#3B2314]">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        Reset Filter
+                    </button>
+
                 </div>
 
             @else
 
+                @php
+                    $hasSearchOrPriceFilter = request()->filled('search') || request()->filled('price_range');
+                @endphp
+
                 <div class="rounded-2xl border border-[#E9DDD2] bg-[#FFFCF8] p-10 text-center">
 
-                    <i class="fa-solid fa-bed text-3xl text-[#C9A45C]"></i>
+                    <i class="fa-solid {{ $hasSearchOrPriceFilter ? 'fa-magnifying-glass' : 'fa-bed' }} text-3xl text-[#C9A45C]"></i>
 
                     <h3 class="jl-serif text-xl mt-4">
-                        Belum Ada Kamar Tersedia
+                        {{ $hasSearchOrPriceFilter ? 'Tidak Ada Kamar Sesuai Pencarian' : 'Belum Ada Kamar Tersedia' }}
                     </h3>
 
                     <p class="text-sm text-[#8E7B6D] mt-2">
-                        Data kamar sedang diperbarui. Silakan hubungi admin untuk informasi terkini.
+                        {{ $hasSearchOrPriceFilter
+                            ? 'Coba ubah kata kunci atau rentang harga sewa Anda, atau tampilkan semua unit kamar kembali.'
+                            : 'Data kamar sedang diperbarui. Silakan hubungi admin untuk informasi terkini.' }}
                     </p>
+
+                    @if($hasSearchOrPriceFilter)
+                        <a href="{{ route('home') }}#pilihan-kamar"
+                            class="jl-button mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3B2314] text-[#FFF8F1] text-xs font-bold hover:bg-[#C9A45C] hover:text-[#3B2314]">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            Reset Filter
+                        </a>
+                    @endif
 
                 </div>
 
@@ -1726,6 +1951,12 @@
 
             roomSort?.addEventListener('change', updateRoomView);
 
+            document.getElementById('btn-reset-room-filter')?.addEventListener('click', () => {
+                if (availabilityFilter) availabilityFilter.value = 'semua';
+                if (roomSort) roomSort.value = 'default';
+                updateRoomView();
+            });
+
 
             /* ==========================================
                CLOSE FLASH MODALS
@@ -1761,6 +1992,128 @@
                 }
 
             });
+
+
+            /* ==========================================
+               PROPERTY PHOTO AUTO-SLIDER
+            ========================================== */
+
+            function initPropertySliders() {
+                const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const sliders = document.querySelectorAll('[data-prop-slider]');
+
+                sliders.forEach(slider => {
+                    const slides = Array.from(slider.querySelectorAll('.jl-prop-slide'));
+                    if (slides.length <= 1) return;
+
+                    const dots = Array.from(slider.querySelectorAll('[data-slider-dot]'));
+                    const counter = slider.querySelector('[data-slider-counter]');
+                    const prevBtn = slider.querySelector('[data-slider-prev]');
+                    const nextBtn = slider.querySelector('[data-slider-next]');
+                    const intervalMs = Number(slider.dataset.interval) || 4500;
+
+                    let current = 0;
+                    let timer = null;
+                    let paused = false;
+                    let touchStartX = null;
+
+                    function goTo(targetIndex) {
+                        current = (targetIndex + slides.length) % slides.length;
+                        slides.forEach((slide, idx) => {
+                            slide.classList.toggle('is-active', idx === current);
+                        });
+                        dots.forEach((dot, idx) => {
+                            dot.classList.toggle('is-active', idx === current);
+                        });
+                        if (counter) {
+                            counter.textContent = `${current + 1} / ${slides.length}`;
+                        }
+                    }
+
+                    function stopAuto() {
+                        if (timer) {
+                            clearInterval(timer);
+                            timer = null;
+                        }
+                    }
+
+                    function startAuto() {
+                        stopAuto();
+                        if (prefersReducedMotion || paused || document.hidden) return;
+                        timer = setInterval(() => {
+                            goTo(current + 1);
+                        }, intervalMs);
+                    }
+
+                    prevBtn?.addEventListener('click', () => {
+                        goTo(current - 1);
+                        startAuto();
+                    });
+
+                    nextBtn?.addEventListener('click', () => {
+                        goTo(current + 1);
+                        startAuto();
+                    });
+
+                    dots.forEach(dot => {
+                        dot.addEventListener('click', () => {
+                            const idx = Number(dot.dataset.sliderDot);
+                            if (!Number.isNaN(idx)) {
+                                goTo(idx);
+                                startAuto();
+                            }
+                        });
+                    });
+
+                    slider.addEventListener('mouseenter', () => {
+                        paused = true;
+                        stopAuto();
+                    });
+
+                    slider.addEventListener('mouseleave', () => {
+                        paused = false;
+                        startAuto();
+                    });
+
+                    slider.addEventListener('focusin', () => {
+                        paused = true;
+                        stopAuto();
+                    });
+
+                    slider.addEventListener('focusout', () => {
+                        paused = false;
+                        startAuto();
+                    });
+
+                    slider.addEventListener('touchstart', event => {
+                        if (event.touches.length === 1) {
+                            touchStartX = event.touches[0].clientX;
+                        }
+                    }, { passive: true });
+
+                    slider.addEventListener('touchend', event => {
+                        if (touchStartX === null || !event.changedTouches.length) return;
+                        const deltaX = event.changedTouches[0].clientX - touchStartX;
+                        touchStartX = null;
+                        if (Math.abs(deltaX) >= 40) {
+                            goTo(deltaX < 0 ? current + 1 : current - 1);
+                            startAuto();
+                        }
+                    }, { passive: true });
+
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.hidden) {
+                            stopAuto();
+                        } else {
+                            startAuto();
+                        }
+                    });
+
+                    startAuto();
+                });
+            }
+
+            initPropertySliders();
 
 
             /* ==========================================

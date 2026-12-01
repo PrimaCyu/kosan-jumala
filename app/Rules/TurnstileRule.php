@@ -22,9 +22,20 @@ class TurnstileRule implements ValidationRule
         }
 
         $secretKey = config('services.turnstile.secret_key');
+        $dummySecretKeys = [
+            '1x00000000000000000000000000000000AA',
+            '2x00000000000000000000000000000000AA',
+            '3x00000000000000000000000000000000AA',
+        ];
 
-        // Jika secret key belum diisi, lewati agar sistem tidak macet
-        if (empty($secretKey)) {
+        // Pada environment production, tolak secret key kosong atau test key bawaan Cloudflare
+        if (app()->environment('production')) {
+            if (empty($secretKey) || in_array($secretKey, $dummySecretKeys, true)) {
+                Log::critical('Konfigurasi Cloudflare Turnstile tidak valid pada environment production.');
+                $fail('Konfigurasi keamanan bot sistem belum valid. Hubungi administrator.');
+                return;
+            }
+        } elseif (empty($secretKey)) {
             return;
         }
 
@@ -54,9 +65,11 @@ class TurnstileRule implements ValidationRule
                     ]);
                     $fail('Verifikasi bot gagal atau tiket keamanan telah kadaluarsa. Silakan coba kembali.');
                 }
+            } elseif ($response->clientError()) {
+                Log::warning('Cloudflare Turnstile API client error: HTTP ' . $response->status());
+                $fail('Permintaan verifikasi keamanan bot tidak valid. Silakan muat ulang halaman dan coba lagi.');
             } else {
-                // Cloudflare endpoint mengembalikan status HTTP non-200 (misal 500/502).
-                // Fail-open: catat log peringatan tanpa memblokir pengguna asli jika server Cloudflare sedang gangguan.
+                // Hanya fail-open pada gangguan server 5xx Cloudflare
                 Log::warning('Cloudflare Turnstile API returned HTTP status: ' . $response->status());
             }
         } catch (\Throwable $e) {

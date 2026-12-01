@@ -57,6 +57,12 @@ class AdminDashboardPagesTest extends TestCase
         foreach ($routes as $url) {
             $response = $this->actingAs($superAdmin)->get($url);
             $response->assertStatus(200);
+            $response->assertSee('jl-admin.css', false);
+            $response->assertSee('class="jl-sidebar"', false);
+            $response->assertSee('class="jl-topbar"', false);
+            $response->assertSee('class="jl-page-title"', false);
+            $response->assertDontSee('custom-admin.css', false);
+            $response->assertDontSee('adminlte', false);
         }
     }
 

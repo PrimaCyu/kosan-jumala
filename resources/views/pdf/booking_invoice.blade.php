@@ -272,6 +272,20 @@
 
     <div class="total-section">
         <div class="total-box">
+            @if(!is_null($tamu->base_price))
+                <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">
+                    Subtotal Sewa: Rp {{ number_format((float) $tamu->base_price, 0, ',', '.') }}
+                </div>
+                @if((float) ($tamu->discount_amount ?? 0) > 0)
+                    <div style="font-size: 11px; color: #15803d; margin-bottom: 4px;">
+                        Diskon Promo: -Rp {{ number_format((float) $tamu->discount_amount, 0, ',', '.') }}
+                    </div>
+                @endif
+                <div style="font-size: 11px; color: #64748b; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed #cbd5e1;">
+                    PPN ({{ rtrim(rtrim(number_format((float) ($tamu->ppn_percentage ?? 12), 2, '.', ''), '0'), '.') }}%):
+                    Rp {{ number_format((float) ($tamu->ppn_amount ?? 0), 0, ',', '.') }}
+                </div>
+            @endif
             <div class="total-label">Total Pembayaran:</div>
             <div class="total-amount">Rp {{ number_format($tamu->total_price, 0, ',', '.') }}</div>
         </div>

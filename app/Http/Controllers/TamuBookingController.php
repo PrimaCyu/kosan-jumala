@@ -47,19 +47,19 @@ class TamuBookingController extends Controller
 
         $validationRules = [
             'name'              => 'required|string|max:255',
-            'telp'              => 'required|string|max:25',
+            'telp'              => ['required', 'string', 'min:9', 'max:20', 'regex:/^(\+62|62|0)[0-9\s\-]{7,18}$/'],
             'email'             => 'required|email|max:255',
-            'start_date'        => 'required|date',
-            'start_time'        => 'required|string',
+            'start_date'        => 'required|date|after_or_equal:today',
+            'start_time'        => ['required', 'string', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
             'payment_method'    => ['required', 'string', Rule::in($validCodes)],
             'proof_of_transfer' => $isCash
                 ? 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120'
                 : 'required|image|mimes:jpeg,png,jpg,webp|max:5120',
-            'jam'               => 'nullable|integer|min:0',
-            'hari'              => 'nullable|integer|min:0',
-            'minggu'            => 'nullable|integer|min:0',
-            'bulan'             => 'nullable|integer|min:0',
-            'tahun'             => 'nullable|integer|min:0',
+            'jam'               => 'nullable|integer|min:0|max:24',
+            'hari'              => 'nullable|integer|min:0|max:31',
+            'minggu'            => 'nullable|integer|min:0|max:12',
+            'bulan'             => 'nullable|integer|min:0|max:24',
+            'tahun'             => 'nullable|integer|min:0|max:5',
         ];
 
         if (!app()->runningUnitTests() && config('services.turnstile.enabled', true) && !empty(config('services.turnstile.site_key'))) {
@@ -67,6 +67,9 @@ class TamuBookingController extends Controller
         }
 
         $request->validate($validationRules, [
+            'telp.regex'                        => 'Nomor WhatsApp / telepon harus menggunakan format Indonesia yang valid (contoh: 08123456789 atau +628123456789).',
+            'start_date.after_or_equal'         => 'Tanggal check-in tidak boleh di masa lalu. Silakan pilih tanggal hari ini atau mendatang.',
+            'start_time.regex'                  => 'Format jam kedatangan tidak valid (gunakan format HH:MM).',
             'payment_method.in'                 => 'Metode pembayaran yang dipilih sedang tidak aktif atau tidak valid. Silakan pilih metode lain.',
             'proof_of_transfer.required'        => 'Lampiran foto bukti transfer/struk pembayaran wajib diunggah untuk metode transfer atau non-tunai.',
             'proof_of_transfer.required_unless' => 'Lampiran foto bukti transfer/struk pembayaran wajib diunggah untuk metode transfer atau non-tunai.',
@@ -77,8 +80,9 @@ class TamuBookingController extends Controller
             return back()->withInput()->with('failed', 'Metode pembayaran QRIS belum memiliki gambar barcode resmi dari pengelola. Silakan pilih metode Transfer Bank atau Bayar di Tempat (COD).');
         }
 
+        $uploadedProofPath = null;
         try {
-            $tamu = DB::transaction(function () use ($product_kamar_kosan, $request) {
+            $tamu = DB::transaction(function () use ($product_kamar_kosan, $request, &$uploadedProofPath) {
                 // Kunci baris data kamar untuk mencegah race condition / double booking konkuren
                 $kamar = ProductKamarKosan::with(['priceKamar', 'productKosan'])
                     ->where('id', $product_kamar_kosan)
@@ -95,8 +99,9 @@ class TamuBookingController extends Controller
                     throw new \DomainException($bookingDate['message']);
                 }
 
-                // 2. Kalkulasi total harga resmi dari sisi backend (Anti Price Tampering)
-                $serverCalculatedPrice = $this->processBookingDates->calculateBookingPrice($kamar, $request);
+                // 2. Kalkulasi total harga resmi & rinciannya dari sisi backend (Anti Price Tampering)
+                $breakdown = $this->processBookingDates->calculateBookingBreakdown($kamar, $request);
+                $serverCalculatedPrice = $breakdown['grand_total'];
                 if ($serverCalculatedPrice <= 0) {
                     throw new \DomainException('Total harga sewa kamar tidak valid (Rp 0). Pemesanan tidak dapat diproses.');
                 }
@@ -111,19 +116,29 @@ class TamuBookingController extends Controller
                     'end_date'               => $bookingDate['end'],
                     'payment_method'         => strtolower($request->payment_method),
                     'total_price'            => $serverCalculatedPrice,
+                    'base_price'             => $breakdown['base_price'],
+                    'discount_amount'        => $breakdown['discount_amount'],
+                    'ppn_percentage'         => $breakdown['ppn_percentage'],
+                    'ppn_amount'             => $breakdown['ppn_amount'],
                     'status'                 => 'pending',
                 ];
 
                 if ($request->hasFile('proof_of_transfer') && $request->file('proof_of_transfer')->isValid()) {
-                    $path = $request->file('proof_of_transfer')->store('tamu/proof-of-transfer', 'local');
-                    $data['proof_of_transfer'] = $path;
+                    $uploadedProofPath = $request->file('proof_of_transfer')->store('tamu/proof-of-transfer', 'local');
+                    $data['proof_of_transfer'] = $uploadedProofPath;
                 }
 
                 return Tamu::create($data);
             });
         } catch (\DomainException $e) {
+            if ($uploadedProofPath && \Illuminate\Support\Facades\Storage::disk('local')->exists($uploadedProofPath)) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($uploadedProofPath);
+            }
             return back()->withInput()->with('failed', $e->getMessage());
         } catch (\Exception $e) {
+            if ($uploadedProofPath && \Illuminate\Support\Facades\Storage::disk('local')->exists($uploadedProofPath)) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($uploadedProofPath);
+            }
             Log::error('Error saat proses transaksi booking: ' . $e->getMessage());
             return back()->withInput()->with('failed', 'Terjadi kendala saat memproses booking Anda. Silakan coba beberapa saat lagi.');
         }
@@ -131,10 +146,10 @@ class TamuBookingController extends Controller
         // 3. Bersihkan cache ketersediaan beranda
         \Illuminate\Support\Facades\Cache::forget('home_kamar_list');
 
-        // 4. Kirim email tanda terima permohonan booking (tanpa lampiran PDF; PDF resmi dikirim saat disetujui)
+        // 4. Kirim email tanda terima permohonan booking secara async/queue
         try {
             $tamu->load(['productKamarKosan.productKosan']);
-            Mail::to($tamu->email)->send(new BookingConfirmationMail($tamu));
+            Mail::to($tamu->email)->queue(new BookingConfirmationMail($tamu));
         } catch (\Exception $e) {
             Log::error('Gagal mengirim email konfirmasi booking awal: ' . $e->getMessage());
         }

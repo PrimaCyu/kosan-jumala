@@ -846,11 +846,25 @@
             $hasOnline = $onlineMethods->isNotEmpty();
             $hasCash = !is_null($cashMethod);
 
+            $oldPaymentCode = strtolower((string) old('payment_method', ''));
+            $oldMethod = $oldPaymentCode !== ''
+                ? $methodsList->first(fn($m) => strtolower((string) $m->code) === $oldPaymentCode)
+                : null;
+
             $firstOnline = $onlineMethods->first(fn($m) => $m->type !== 'qris' || !empty($m->qr_image_url))
                 ?? $onlineMethods->first();
-            $defaultMethod = $hasOnline ? $firstOnline : $cashMethod;
-            $defaultPaymentType = $hasOnline ? 'transfer' : 'cod';
-            $defaultCode = $defaultMethod ? $defaultMethod->code : 'transfer';
+
+            if ($oldMethod) {
+                $defaultMethod = $oldMethod;
+                $defaultPaymentType = $oldMethod->type === 'cash' ? 'cod' : 'transfer';
+            } elseif ($oldPaymentCode === 'cash' && $hasCash) {
+                $defaultMethod = $cashMethod;
+                $defaultPaymentType = 'cod';
+            } else {
+                $defaultMethod = $hasOnline ? $firstOnline : $cashMethod;
+                $defaultPaymentType = $hasOnline ? 'transfer' : 'cod';
+            }
+            $defaultCode = $defaultMethod ? $defaultMethod->code : ($oldPaymentCode ?: 'transfer');
             $cashCode = $cashMethod ? $cashMethod->code : 'cash';
 
             $ppnRate = ($kamar && $kamar->productKosan)
@@ -1502,6 +1516,121 @@
       refreshStepperState();
     }
 
+    const BOOKING_DRAFT_KEY = 'jumala_booking_draft_{{ $kamar->id }}';
+    const HAS_SERVER_OLD_INPUT = @json($errors->any() || session('failed') || old('name') || old('telp') || old('email') || old('start_date') || old('payment_method'));
+
+    function addMonthsNoOverflowJs(dateObj, monthsToAdd) {
+      const target = new Date(dateObj.getTime());
+      const origDay = target.getDate();
+      target.setDate(1);
+      target.setMonth(target.getMonth() + monthsToAdd);
+      const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+      target.setDate(Math.min(origDay, maxDay));
+      return target;
+    }
+
+    function calculateProjectedEndDateStr(startStr) {
+      if (!startStr) return null;
+      const parts = startStr.split('-').map(n => parseInt(n, 10));
+      if (parts.length !== 3 || parts.some(isNaN)) return null;
+
+      const tahun = Math.max(0, parseInt(document.getElementById('durasi-tahun')?.value, 10) || 0);
+      const bulan = Math.max(0, parseInt(document.getElementById('durasi-bulan')?.value, 10) || 0);
+      const minggu = Math.max(0, parseInt(document.getElementById('durasi-minggu')?.value, 10) || 0);
+      const hari = Math.max(0, parseInt(document.getElementById('durasi-hari')?.value, 10) || 0);
+      if (tahun + bulan + minggu + hari <= 0) return null;
+
+      let endObj = new Date(parts[0], parts[1] - 1, parts[2]);
+      if (tahun > 0) endObj = addMonthsNoOverflowJs(endObj, tahun * 12);
+      if (bulan > 0) endObj = addMonthsNoOverflowJs(endObj, bulan);
+      if (minggu > 0 || hari > 0) endObj.setDate(endObj.getDate() + (minggu * 7) + hari);
+
+      const y = endObj.getFullYear();
+      const m = String(endObj.getMonth() + 1).padStart(2, '0');
+      const d = String(endObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function findDateRangeOverlap(startStr) {
+      const endStr = calculateProjectedEndDateStr(startStr);
+      if (!startStr || !endStr || !Array.isArray(bookedRanges)) return null;
+      for (const r of bookedRanges) {
+        if (r && r.from && r.to && startStr <= r.to && endStr >= r.from) {
+          return r;
+        }
+      }
+      return null;
+    }
+
+    function validateClientDateOverlapInline() {
+      const startStr = document.getElementById('input-tanggal')?.value.trim() || '';
+      if (!startStr) return true;
+      const conflict = findDateRangeOverlap(startStr);
+      if (conflict) {
+        setFieldError('input-tanggal', 'err-input-tanggal', `Rentang durasi sewa bertabrakan dengan jadwal terisi (${conflict.from} s/d ${conflict.to}). Silakan pilih tanggal lain atau kurangi durasi.`);
+        return false;
+      }
+      setFieldError('input-tanggal', 'err-input-tanggal', '');
+      return true;
+    }
+
+    function saveBookingDraft() {
+      try {
+        const draft = {
+          name: document.getElementById('input-nama')?.value || '',
+          telp: document.getElementById('input-wa')?.value || '',
+          email: document.getElementById('input-email')?.value || '',
+          start_date: document.getElementById('input-tanggal')?.value || '',
+          start_time: document.getElementById('input-jam')?.value || '',
+          bulan: document.getElementById('durasi-bulan')?.value || '',
+          tahun: document.getElementById('durasi-tahun')?.value || '',
+          payment_type: currentPaymentType || 'transfer',
+          payment_method: document.getElementById('input-payment-method')?.value || ''
+        };
+        sessionStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+      } catch (e) {}
+    }
+
+    function restoreBookingDraftIfNeeded() {
+      if (HAS_SERVER_OLD_INPUT) return;
+      try {
+        const raw = sessionStorage.getItem(BOOKING_DRAFT_KEY);
+        if (!raw) return;
+        const draft = JSON.parse(raw);
+        if (!draft || typeof draft !== 'object') return;
+
+        const fieldMap = {
+          'input-nama': draft.name,
+          'input-wa': draft.telp,
+          'input-email': draft.email,
+          'input-jam': draft.start_time,
+          'durasi-bulan': draft.bulan,
+          'durasi-tahun': draft.tahun,
+        };
+        Object.entries(fieldMap).forEach(([id, val]) => {
+          const el = document.getElementById(id);
+          if (el && !el.value && val !== undefined && val !== '') {
+            el.value = val;
+          }
+        });
+
+        if (draft.start_date && fpInstance && !document.getElementById('input-tanggal')?.value) {
+          fpInstance.setDate(draft.start_date, true);
+        }
+
+        if (draft.payment_method && allPaymentMethods[draft.payment_method]) {
+          const m = allPaymentMethods[draft.payment_method];
+          if (m.type === 'cash') {
+            selectPaymentOption('cod');
+          } else {
+            const selectBank = document.getElementById('select-bank');
+            if (selectBank) selectBank.value = m.code;
+            selectPaymentOption('transfer');
+          }
+        }
+      } catch (e) {}
+    }
+
     document.addEventListener("DOMContentLoaded", function() {
       fpInstance = flatpickr("#input-tanggal", {
         dateFormat: "Y-m-d",
@@ -1524,9 +1653,10 @@
           updateCheckinSummary();
         },
         onChange: function() {
-          setFieldError('input-tanggal', 'err-input-tanggal', '');
+          validateClientDateOverlapInline();
           updateCheckinSummary();
           refreshStepperState();
+          saveBookingDraft();
         },
         onOpen: function(selectedDates, dateStr, instance) {
           if (!instance.selectedDates.length && firstAvailableDateStr) {
@@ -1564,7 +1694,9 @@
         if (inputEl) {
           inputEl.addEventListener('input', () => {
             calculateRealtimePrice();
+            validateClientDateOverlapInline();
             refreshStepperState();
+            saveBookingDraft();
           });
         }
       });
@@ -1578,12 +1710,16 @@
           if (id === 'input-email' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(el.value.trim())) setFieldError('input-email', 'err-input-email', '');
           if (id === 'input-jam') updateCheckinSummary();
           refreshStepperState();
+          saveBookingDraft();
         });
       });
 
+      selectPaymentOption(currentPaymentType);
+      restoreBookingDraftIfNeeded();
       calculateRealtimePrice();
       toggleQrisDisplay();
       updateCheckinSummary();
+      validateClientDateOverlapInline();
       refreshStepperState();
 
       // Auto-hide mobile floating bar when main submit CTA or footer enters viewport
@@ -1608,18 +1744,14 @@
         if (footerEl) observer.observe(footerEl);
       }
 
+      // Intercept native submit (misal tekan Enter) agar diarahkan ke modal review, bukan mengunci tombol permanen
       const bookingForm = document.getElementById('booking-form');
-      if (bookingForm && submitBtn) {
+      if (bookingForm) {
         bookingForm.addEventListener('submit', function(e) {
-          const fileInput = document.getElementById('file-bukti');
-          if (currentPaymentType === 'transfer' && (!fileInput || !fileInput.files || fileInput.files.length === 0)) {
+          if (!isFinalBookingSubmitting) {
             e.preventDefault();
-            showToast('Silakan unggah bukti transfer pembayaran terlebih dahulu.', 'error');
-            scrollToSection('sec-pembayaran');
-            return false;
+            triggerBookingReview();
           }
-          submitBtn.disabled = true;
-          submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-sm"></i> <span>Memproses Pesanan...</span>';
         });
       }
     });
@@ -1775,7 +1907,7 @@
 
       const hiddenTotalPrice = document.getElementById('input-hidden-total-price');
       if (hiddenTotalPrice) {
-        hiddenTotalPrice.value = grandTotal;
+        hiddenTotalPrice.value = String(Math.round(grandTotal));
       }
     }
 
@@ -1882,8 +2014,8 @@
 
     function copyNominalTransfer() {
       const hiddenPrice = document.getElementById('input-hidden-total-price');
-      const nominal = hiddenPrice ? hiddenPrice.value : '0';
-      copyToClipboard(nominal, 'btn-copy-nominal', 'Tersalin');
+      const numericNominal = hiddenPrice ? Math.round(parseFloat(hiddenPrice.value) || 0) : 0;
+      copyToClipboard(String(numericNominal), 'btn-copy-nominal', 'Tersalin');
     }
 
     function fallbackClipboardCopy(text, btnId, successMsg) {
@@ -2066,6 +2198,7 @@
       }
 
       refreshStepperState();
+      saveBookingDraft();
     }
 
     function updateSelectedBank(val) {
@@ -2074,6 +2207,7 @@
         if (paymentInput) {
           paymentInput.value = val;
         }
+        saveBookingDraft();
       }
     }
 
@@ -2178,11 +2312,19 @@
         return false;
       }
 
+      const waRegex = /^(\+62|62|0)[0-9\s\-]{7,18}$/;
       if (!waInput || !waInput.value.trim()) {
         setFieldError('input-wa', 'err-input-wa', 'Nomor WhatsApp aktif wajib diisi.');
         showToast('Silakan isi Nomor WhatsApp / HP aktif terlebih dahulu.', 'error');
         scrollToSection('sec-data-diri');
         if (waInput) waInput.focus();
+        return false;
+      }
+      if (!waRegex.test(waInput.value.trim())) {
+        setFieldError('input-wa', 'err-input-wa', 'Gunakan nomor HP Indonesia yang valid (misal: 08123456789).');
+        showToast('Format nomor WhatsApp tidak valid. Gunakan awalan 08 / +62.', 'error');
+        scrollToSection('sec-data-diri');
+        waInput.focus();
         return false;
       }
 
@@ -2215,6 +2357,13 @@
       if (!tanggalInput || !tanggalInput.value.trim()) {
         setFieldError('input-tanggal', 'err-input-tanggal', 'Tanggal check-in wajib dipilih.');
         showToast('Silakan pilih Tanggal Mulai Masuk terlebih dahulu.', 'error');
+        scrollToSection('sec-durasi');
+        if (fpInstance && fpInstance.altInput) fpInstance.altInput.focus();
+        return false;
+      }
+
+      if (!validateClientDateOverlapInline()) {
+        showToast('Rentang durasi sewa bertabrakan dengan jadwal kamar yang sudah terisi.', 'error');
         scrollToSection('sec-durasi');
         if (fpInstance && fpInstance.altInput) fpInstance.altInput.focus();
         return false;
@@ -2322,6 +2471,7 @@
 
       const bookingForm = document.getElementById('booking-form');
       if (bookingForm) {
+        try { sessionStorage.removeItem(BOOKING_DRAFT_KEY); } catch (e) {}
         bookingForm.submit();
       }
     }

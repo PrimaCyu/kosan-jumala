@@ -22,7 +22,7 @@ class AdminManagementController extends Controller
             });
         }
 
-        $users = $query->orderBy('created_at', 'desc')->paginate(10);
+        $users = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
 
         return view('backend.dashboard.users.index', compact('users'));
     }
@@ -54,6 +54,14 @@ class AdminManagementController extends Controller
             'password' => ['nullable', Password::min(8)],
             'role'     => 'required|in:super_admin,admin',
         ]);
+
+        if ($user->id === auth()->id() && $request->role !== 'super_admin') {
+            return back()->with('failed', 'Anda tidak dapat menurunkan peran (role) akun Anda sendiri yang sedang aktif.');
+        }
+
+        if ($user->role === 'super_admin' && $request->role !== 'super_admin' && User::where('role', 'super_admin')->count() <= 1) {
+            return back()->with('failed', 'Minimal harus tersisa 1 akun Super Admin aktif di sistem.');
+        }
 
         $data = [
             'name'  => strip_tags($request->name),

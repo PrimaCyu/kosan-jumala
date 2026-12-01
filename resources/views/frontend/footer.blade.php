@@ -185,7 +185,7 @@
         --jl-footer-gold: #C9A45C;
         --jl-footer-gold-light: #C9A45C;
         --jl-footer-ivory: #FFF8F1;
-        --jl-footer-muted: #8E7B6D;
+        --jl-footer-muted: #D8C7B8;
         --jl-footer-border: rgba(201,164,92,.25);
     }
 
@@ -233,9 +233,9 @@
     }
 
     .jl-footer-logo {
-        width: 68px;
-        height: 68px;
-        padding: 4px;
+        width: 58px;
+        height: 58px;
+        padding: 3px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -243,15 +243,15 @@
         overflow: hidden;
         background: var(--jl-footer-ivory);
         border: 1px solid var(--jl-footer-gold);
-        border-radius: 13px;
+        border-radius: 12px;
         box-shadow: 0 4px 14px rgba(59,35,20,.2);
     }
 
     .jl-footer-logo img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        border-radius: 8px;
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        border-radius: 9px;
     }
 
     .jl-footer-brand-info {
@@ -273,7 +273,7 @@
     }
 
     .jl-footer-brand-subtitle {
-        font-size: 9px;
+        font-size: 10.5px;
         font-weight: 700;
         letter-spacing: 1.7px;
         color: var(--jl-footer-gold-light);
@@ -281,7 +281,7 @@
 
     .jl-footer-brand-description {
         margin-top: 3px;
-        font-size: 10px;
+        font-size: 12px;
         letter-spacing: .3px;
         color: var(--jl-footer-muted);
     }
@@ -430,8 +430,8 @@
         }
 
         .jl-footer-logo {
-            width: 76px;
-            height: 76px;
+            width: 62px;
+            height: 62px;
         }
 
         .jl-footer-brand-name {
@@ -480,8 +480,8 @@
         }
 
         .jl-footer-logo {
-            width: 70px;
-            height: 70px;
+            width: 56px;
+            height: 56px;
         }
 
         .jl-footer-brand-name {
