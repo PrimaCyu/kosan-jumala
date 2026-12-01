@@ -73,7 +73,7 @@
               @foreach($kamar->productKamarImageKosan as $img)
                 <div class="col-6 col-sm-4 col-md-3">
                   <div class="border rounded overflow-hidden bg-light">
-                    <img src="{{ asset('storage/' . $img->image) }}" alt="{{ $kamar->room }}" class="w-100 object-fit-cover" style="height: 120px;">
+                    <img src="{{ asset('storage/' . $img->image) }}" alt="{{ $kamar->room }}" loading="lazy" class="w-100 object-fit-cover" style="height: 120px;">
                     <form action="{{ route('admin.kamar.image.destroy', [$kamar->id, $img->id]) }}" method="POST" class="p-1.5 border-top bg-white m-0">
                       @csrf
                       @method('DELETE')

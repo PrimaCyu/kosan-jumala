@@ -15,7 +15,7 @@
             }
         } else {
             $images = [
-                'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1200&q=80'
+                asset('logo.jpeg')
             ];
         }
     }
@@ -33,7 +33,11 @@
         <div class="{{ $totalCount > 1 ? 'md:col-span-7' : 'md:col-span-12' }}">
             <div
                 class="relative h-[260px] sm:h-[380px] lg:h-[440px] rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer group shadow-sm bg-[#E9DDD2]"
+                role="button"
+                tabindex="0"
+                aria-label="Lihat foto utama {{ $namaKamar }} layar penuh"
                 onclick="openGallery(0)"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openGallery(0);}"
                 title="Klik untuk melihat foto layar penuh"
             >
                 <img
@@ -66,12 +70,17 @@
                 @if (isset($images[$i]))
                     <div
                         class="relative h-full overflow-hidden rounded-2xl sm:rounded-3xl bg-[#E9DDD2] cursor-pointer group shadow-sm"
+                        role="button"
+                        tabindex="0"
+                        aria-label="Lihat foto {{ $i + 1 }} {{ $namaKamar }}"
                         onclick="openGallery({{ $i }})"
+                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openGallery({{ $i }});}"
                         title="Klik untuk melihat foto {{ $i + 1 }}"
                     >
                         <img
                             src="{{ $images[$i] }}"
                             alt="Foto {{ $i + 1 }}"
+                            loading="lazy"
                             class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
                         >
                         <div class="absolute inset-0 bg-[#3B2314]/10 group-hover:bg-transparent transition-colors"></div>
@@ -93,12 +102,17 @@
             @if(isset($images[4]))
                 <div
                     class="relative h-full overflow-hidden rounded-2xl sm:rounded-3xl bg-[#E9DDD2] cursor-pointer group shadow-sm"
+                    role="button"
+                    tabindex="0"
+                    aria-label="Lihat foto 5 {{ $namaKamar }}"
                     onclick="openGallery(4)"
+                    onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openGallery(4);}"
                     title="Klik untuk melihat semua foto"
                 >
                     <img
                         src="{{ $images[4] }}"
                         alt="Foto 5"
+                        loading="lazy"
                         class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
                     >
 

@@ -15,7 +15,7 @@
         }
         .header-table {
             width: 100%;
-            border-bottom: 3px solid #F3A833;
+            border-bottom: 3px solid #C9A45C;
             padding-bottom: 15px;
             margin-bottom: 20px;
         }
@@ -40,7 +40,7 @@
         .invoice-num {
             text-align: right;
             font-size: 13px;
-            color: #E60049;
+            color: #8B6928;
             font-weight: bold;
             margin-top: 4px;
         }
@@ -147,7 +147,7 @@
         }
         .total-amount {
             font-size: 19px;
-            color: #E60049;
+            color: #3B2314;
             font-weight: bold;
             text-align: right;
             margin-top: 4px;
@@ -157,7 +157,7 @@
         }
         .note-box {
             background-color: #FFF8F1;
-            border-left: 4px solid #F3A833;
+            border-left: 4px solid #C9A45C;
             padding: 10px 14px;
             border-radius: 4px;
             margin-top: 20px;
@@ -293,7 +293,7 @@
     <div class="clearfix"></div>
 
     <div class="note-box">
-        <strong>📌 Catatan Penting:</strong>
+        <strong>Catatan Penting:</strong>
         <ul style="margin: 5px 0 0 15px; padding: 0;">
             @if($tamu->status === 'reject')
                 <li><strong>Alasan Penolakan / Pembatalan:</strong> {{ $tamu->rejection_reason ?: 'Tidak memenuhi verifikasi jadwal/pembayaran.' }}</li>

@@ -54,12 +54,9 @@ class AppServiceProvider extends ServiceProvider
                     }
 
                     return [
-                        'count' => \App\Models\Tamu::where('status', 'pending')
-                            ->whereNull('checked_out_at')
-                            ->count(),
+                        'count' => \App\Models\Tamu::activePending()->count(),
                         'items' => \App\Models\Tamu::with(['productKamarKosan.productKosan'])
-                            ->where('status', 'pending')
-                            ->whereNull('checked_out_at')
+                            ->activePending()
                             ->orderByDesc('created_at')
                             ->take(5)
                             ->get(),

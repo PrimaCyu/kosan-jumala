@@ -20,13 +20,14 @@
       --rose-dark: #D99AA8;
       --line: #EAD8D7;
       --muted: #765C55;
-    }
-
-    body {
-      background:
-        radial-gradient(circle at 8% 12%, rgba(217,154,168,.16), transparent 24rem),
-        radial-gradient(circle at 92% 42%, rgba(201,164,92,.10), transparent 22rem),
-        var(--ivory);
+      --jl-rose: #D99AA8;
+      --jl-brown: #3B2314;
+      --jl-gold: #C9A45C;
+      --jl-ivory: #FFF8F1;
+      --jl-rose-soft: rgba(217,154,168,.12);
+      --jl-line: #EAD8D7;
+      --jl-muted: #765C55;
+      --jl-shadow: 0 18px 48px rgba(59,35,20,.075);
     }
 
     .reveal {
@@ -101,17 +102,6 @@
        JUMALA LIVING — SOFT ROSE EDITION
        Palette: Dusty Rose, Chocolate Brown, Champagne Gold, Warm Ivory
        ========================================================= */
-    :root {
-      --jl-rose: #D99AA8;
-      --jl-brown: #3B2314;
-      --jl-gold: #C9A45C;
-      --jl-ivory: #FFF8F1;
-      --jl-rose-soft: rgba(217,154,168,.12);
-      --jl-line: #EAD8D7;
-      --jl-muted: #765C55;
-      --jl-shadow: 0 18px 48px rgba(59,35,20,.075);
-    }
-
     html { scroll-padding-top: 88px; }
     body {
       color: var(--jl-brown);
@@ -365,21 +355,7 @@
     }
 
     // Resolusi nomor WhatsApp
-    $waNumber = '6282146138847';
-
-    foreach (collect($globalSosmed ?? []) as $sm) {
-        $socialTitle = strtolower((string) ($sm->title ?? $sm->name ?? $sm->platform ?? ''));
-        $socialUrl = (string) ($sm->url ?? $sm->link ?? '');
-
-        if (str_contains($socialTitle, 'whatsapp') || str_contains(strtolower($socialUrl), 'wa.me')) {
-            preg_match('/[0-9]{9,15}/', $socialUrl, $waMatch);
-
-            if (!empty($waMatch[0])) {
-                $waNumber = $waMatch[0];
-                break;
-            }
-        }
-    }
+    $waNumber = \App\Support\ContactHelper::whatsappFromSocials($globalSosmed ?? []);
 
     $kamarWaMsg = "Halo Admin Jumala Living, saya tertarik dengan unit " . $namaKamar . " di " . $namaKosan . " (" . $wilayahKosan . ")" . ($isOccupied ? " yang saat ini sedang terisi. Apakah ada info jadwal ketersediaan atau waiting list?" : ". Apakah unit ini siap untuk disurvei/dipesan?");
 

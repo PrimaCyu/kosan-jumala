@@ -769,7 +769,7 @@
                   @if($isTodayBooked && $latestBookedEnd)
                     <div class="mb-3 p-3.5 rounded-2xl bg-[#FFF8F1] border border-[#C9A45C] shadow-sm flex items-start gap-3 text-xs text-[#3B2314] leading-relaxed">
                       <span class="w-8 h-8 rounded-xl bg-[#C9A45C]/20 text-[#3B2314] flex items-center justify-center shrink-0 text-sm mt-0.5">
-                        <i class="fa-solid fa-calendar-exclamation"></i>
+                        <i class="fa-solid fa-circle-exclamation"></i>
                       </span>
                       <div class="flex-1 min-w-0">
                         <span class="font-extrabold text-[#3B2314] block">Unit sedang ditempati saat ini.</span>
@@ -1852,9 +1852,9 @@
         totalDiscountAmount = totalBasePrice;
       }
 
-      const priceAfterDiscount = totalBasePrice - totalDiscountAmount;
-      const ppnAmount = ppnRateVal > 0 ? (priceAfterDiscount * (ppnRateVal / 100)) : 0;
-      const grandTotal = priceAfterDiscount + ppnAmount;
+      const priceAfterDiscount = Math.max(0, totalBasePrice - totalDiscountAmount);
+      const ppnAmount = ppnRateVal > 0 ? Math.round(priceAfterDiscount * (ppnRateVal / 100)) : 0;
+      const grandTotal = Math.round(priceAfterDiscount + ppnAmount);
 
       const ppnRow = document.getElementById('summary-ppn-row');
       if (ppnRow) {

@@ -41,7 +41,7 @@ class SosialMediaController extends Controller
     {
         $request->validate([
             'title' => 'required|string|max:255',
-            'url'   => 'required|url',
+            'url'   => 'required|url:http,https',
         ]);
 
         SosialMedia::create([
@@ -56,7 +56,7 @@ class SosialMediaController extends Controller
     {
         $request->validate([
             'title' => 'required|string|max:255',
-            'url'   => 'required|url',
+            'url'   => 'required|url:http,https',
         ]);
 
         $sosial_media->update([

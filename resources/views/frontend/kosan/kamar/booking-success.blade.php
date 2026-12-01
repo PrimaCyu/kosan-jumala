@@ -127,12 +127,12 @@
           </div>
         </div>
       @else
-        <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-[#C9A45C]/10 text-[#C9A45C] border-2 border-[#C9A45C]/80 shadow-lg mb-4 animate-bounce">
+        <div class="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-[#C9A45C]/10 text-[#C9A45C] border-2 border-[#C9A45C]/80 shadow-lg mb-4 animate-bounce motion-reduce:animate-none">
           <i class="fa-solid fa-check text-2xl sm:text-3xl"></i>
         </div>
 
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C9A45C]/10 text-[#C9A45C] text-xs font-black uppercase tracking-wider mb-2">
-          <i class="fa-solid fa-shield-check"></i> Reservasi Berhasil Diajukan
+          <i class="fa-solid fa-shield-halved"></i> Reservasi Berhasil Diajukan
         </div>
 
         <h1 class="text-2xl sm:text-4xl font-black text-[#3B2314] tracking-tight">
@@ -307,6 +307,24 @@
                   <span class="font-bold text-[#C9A45C]">MENUNGGU VERIFIKASI</span>
                 @endif
               </div>
+              @if(!is_null($tamu->base_price))
+                <div class="flex justify-between text-[#FFF8F1]/70">
+                  <span>Subtotal Sewa</span>
+                  <span class="font-semibold text-[#FFF8F1]">Rp {{ number_format((float) $tamu->base_price, 0, ',', '.') }}</span>
+                </div>
+                @if((float) ($tamu->discount_amount ?? 0) > 0)
+                  <div class="flex justify-between text-[#C9A45C]">
+                    <span>Diskon / Promo</span>
+                    <span class="font-semibold">- Rp {{ number_format((float) $tamu->discount_amount, 0, ',', '.') }}</span>
+                  </div>
+                @endif
+                @if((float) ($tamu->ppn_amount ?? 0) > 0)
+                  <div class="flex justify-between text-[#FFF8F1]/70">
+                    <span>PPN ({{ rtrim(rtrim(number_format((float) ($tamu->ppn_percentage ?? 0), 2, ',', ''), '0'), ',') }}%)</span>
+                    <span class="font-semibold text-[#FFF8F1]">+ Rp {{ number_format((float) $tamu->ppn_amount, 0, ',', '.') }}</span>
+                  </div>
+                @endif
+              @endif
               <div class="h-px bg-[#FFFCF8]/15 my-2"></div>
               <div class="flex justify-between items-baseline pt-1">
                 <span class="text-xs font-bold text-[#FFF8F1]/80">Total Tagihan:</span>
@@ -328,7 +346,7 @@
           <a
             href="{{ route('booking.download.invoice', $tamu->access_token) }}"
             target="_blank"
-            class="shine w-full md:w-auto px-6 py-3.5 bg-[#D99AA8] hover:bg-[#D99AA8] text-[#FFF8F1] font-extrabold text-xs sm:text-sm rounded-2xl transition-all shadow-md active:scale-95 flex items-center justify-center gap-2.5"
+            class="shine w-full md:w-auto px-6 py-3.5 bg-[#3B2314] hover:bg-[#2A180D] text-[#FFF8F1] font-extrabold text-xs sm:text-sm rounded-2xl transition-all shadow-md active:scale-95 flex items-center justify-center gap-2.5"
           >
             <i class="fa-solid fa-file-pdf text-base"></i>
             <span>Unduh Bukti Invoice PDF</span>
@@ -342,18 +360,7 @@
               . "• Check-in: " . \Carbon\Carbon::parse($tamu->start_date)->translatedFormat('d M Y') . " (" . $tamu->start_time . ")\n"
               . "• Total: Rp " . number_format($tamu->total_price, 0, ',', '.') . "\n\n"
               . "Mohon bantuannya untuk verifikasi. Terima kasih!";
-            $waNumberSuccess = '6282146138847';
-            if (isset($globalSosmed)) {
-                foreach ($globalSosmed as $sm) {
-                    if (str_contains(strtolower($sm->title ?? ''), 'whatsapp') || str_contains($sm->url ?? '', 'wa.me')) {
-                        preg_match('/[0-9]{9,15}/', $sm->url, $waMatch);
-                        if (!empty($waMatch[0])) {
-                            $waNumberSuccess = $waMatch[0];
-                            break;
-                        }
-                    }
-                }
-            }
+            $waNumberSuccess = \App\Support\ContactHelper::whatsappFromSocials($globalSosmed ?? []);
             $waUrl = "https://wa.me/" . $waNumberSuccess . "?text=" . rawurlencode($waMessage);
           @endphp
 
@@ -362,7 +369,7 @@
             href="{{ $waUrl }}"
             target="_blank"
             rel="noopener noreferrer"
-            class="w-full md:w-auto px-6 py-3.5 bg-[#C9A45C] hover:bg-[#C9A45C] text-[#FFF8F1] font-extrabold text-xs sm:text-sm rounded-2xl transition-all shadow-md active:scale-95 flex items-center justify-center gap-2.5"
+            class="w-full md:w-auto px-6 py-3.5 bg-[#C9A45C] hover:bg-[#B89042] text-[#3B2314] font-extrabold text-xs sm:text-sm rounded-2xl transition-all shadow-md active:scale-95 flex items-center justify-center gap-2.5"
           >
             <i class="fa-brands fa-whatsapp text-base"></i>
             <span>Konfirmasi ke WhatsApp Admin</span>

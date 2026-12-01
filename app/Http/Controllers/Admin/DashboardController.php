@@ -8,6 +8,7 @@ use App\Models\ProductKamarKosan;
 use App\Models\ProductKosan;
 use App\Models\Tamu;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -33,42 +34,47 @@ class DashboardController extends Controller
 
         $occupancyRate = $totalKamar > 0 ? round(($occupiedKamar / $totalKamar) * 100, 1) : 0;
 
-        // Pendapatan (berdasarkan histori pembayaran aktual BookingPayment + fallback data lama tanpa record payment)
-        $recordedPayments = BookingPayment::select('amount', 'paid_at')->get();
-        $legacyApprovedTamus = Tamu::where('status', 'approved')
-            ->whereDoesntHave('payments')
-            ->select('total_price', 'processed_at', 'created_at')
-            ->get();
+        // Pendapatan (agregasi SQL berdasarkan BookingPayment aktual + fallback data lama tanpa record payment)
+        $totalRevenue = (float) BookingPayment::sum('amount')
+            + (float) Tamu::where('status', 'approved')->whereDoesntHave('payments')->sum('total_price');
 
         $currentMonthKey = now()->format('Y-m');
+        $trendStart = now()->subMonthsNoOverflow(5)->startOfMonth();
+        $driver = DB::connection()->getDriverName();
+
+        $paymentMonthExpr = $driver === 'sqlite'
+            ? "strftime('%Y-%m', paid_at)"
+            : "DATE_FORMAT(paid_at, '%Y-%m')";
+        $legacyMonthExpr = $driver === 'sqlite'
+            ? "strftime('%Y-%m', COALESCE(processed_at, created_at))"
+            : "DATE_FORMAT(COALESCE(processed_at, created_at), '%Y-%m')";
+
+        $paymentMonthly = BookingPayment::whereNotNull('paid_at')
+            ->where('paid_at', '>=', $trendStart)
+            ->selectRaw("{$paymentMonthExpr} as ym, SUM(amount) as total")
+            ->groupByRaw($paymentMonthExpr)
+            ->pluck('total', 'ym');
+
+        $legacyMonthly = Tamu::where('status', 'approved')
+            ->whereDoesntHave('payments')
+            ->whereRaw('COALESCE(processed_at, created_at) >= ?', [$trendStart])
+            ->selectRaw("{$legacyMonthExpr} as ym, SUM(total_price) as total")
+            ->groupByRaw($legacyMonthExpr)
+            ->pluck('total', 'ym');
+
         $monthlyBuckets = [];
-        $totalRevenue = 0.0;
-
-        foreach ($recordedPayments as $payment) {
-            $amt = (float) $payment->amount;
-            $totalRevenue += $amt;
-            if ($payment->paid_at) {
-                $key = Carbon::parse($payment->paid_at)->format('Y-m');
-                $monthlyBuckets[$key] = ($monthlyBuckets[$key] ?? 0.0) + $amt;
-            }
+        foreach ($paymentMonthly as $ym => $total) {
+            $monthlyBuckets[(string) $ym] = ($monthlyBuckets[(string) $ym] ?? 0.0) + (float) $total;
+        }
+        foreach ($legacyMonthly as $ym => $total) {
+            $monthlyBuckets[(string) $ym] = ($monthlyBuckets[(string) $ym] ?? 0.0) + (float) $total;
         }
 
-        foreach ($legacyApprovedTamus as $legacy) {
-            $amt = (float) $legacy->total_price;
-            $totalRevenue += $amt;
-            $paidDate = $legacy->processed_at ?? $legacy->created_at;
-            if ($paidDate) {
-                $key = Carbon::parse($paidDate)->format('Y-m');
-                $monthlyBuckets[$key] = ($monthlyBuckets[$key] ?? 0.0) + $amt;
-            }
-        }
+        $currentMonthRevenue = (float) ($monthlyBuckets[$currentMonthKey] ?? 0.0);
 
-        $currentMonthRevenue = $monthlyBuckets[$currentMonthKey] ?? 0.0;
-
-        // Booking Pending Menunggu Persetujuan
+        // Booking Pending Menunggu Persetujuan (hanya yang masih dalam batas SLA aktif)
         $pendingBookings = Tamu::with(['productKamarKosan'])
-            ->where('status', 'pending')
-            ->whereNull('checked_out_at')
+            ->activePending()
             ->orderBy('created_at', 'asc')
             ->get();
         $pendingBookingsCount = $pendingBookings->count();

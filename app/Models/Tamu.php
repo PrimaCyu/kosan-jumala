@@ -37,6 +37,11 @@ class Tamu extends Model
         'rejection_reason',
     ];
 
+    protected $hidden = [
+        'access_token',
+        'proof_of_transfer',
+    ];
+
     protected $casts = [
         'processed_at'    => 'datetime',
         'checked_out_at'  => 'datetime',

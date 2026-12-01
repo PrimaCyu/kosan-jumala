@@ -1,4 +1,4 @@
-﻿{{-- Kontrol input video global (toggle mode, deteksi provider, preview lokal) + anti double-submit untuk form [data-submit-loading]. --}}
+{{-- Kontrol input video global (toggle mode, deteksi provider, preview lokal) + anti double-submit untuk form [data-submit-loading]. --}}
 <script>
 // Global Video Input Controller (Mode Toggle, Provider Detection & Local Preview)
 (function () {
@@ -113,7 +113,7 @@
     const btn = form.querySelector('button[type="submit"]');
     if (!btn || btn.disabled) return;
     btn.disabled = true;
-    const loadingText = btn.dataset.loadingText || 'Memproses...';
+    const loadingText = btn.dataset.loadingText || form.dataset.submitLoading || 'Memproses...';
     btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> ${loadingText}`;
   });
 })();

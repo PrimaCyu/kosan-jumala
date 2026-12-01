@@ -57,8 +57,10 @@ body {
     box-sizing: border-box;
 }
 
-/* Media Containment to prevent horizontal blowout */
-img, svg, video, canvas {
-    max-width: 100%;
-    height: auto;
+@layer base {
+    /* Media Containment to prevent horizontal blowout */
+    img, svg, video, canvas {
+        max-width: 100%;
+        height: auto;
+    }
 }

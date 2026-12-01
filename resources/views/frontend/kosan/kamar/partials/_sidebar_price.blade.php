@@ -43,19 +43,7 @@
     }
 
     // Resolusi nomor WhatsApp
-    $waNumber = '6282146138847';
-    foreach (collect($globalSosmed ?? []) as $sm) {
-        $socialTitle = strtolower((string) ($sm->title ?? $sm->name ?? $sm->platform ?? ''));
-        $socialUrl = (string) ($sm->url ?? $sm->link ?? '');
-
-        if (str_contains($socialTitle, 'whatsapp') || str_contains(strtolower($socialUrl), 'wa.me')) {
-            preg_match('/[0-9]{9,15}/', $socialUrl, $waMatch);
-            if (!empty($waMatch[0])) {
-                $waNumber = $waMatch[0];
-                break;
-            }
-        }
-    }
+    $waNumber = \App\Support\ContactHelper::whatsappFromSocials($globalSosmed ?? []);
 
     $kamarWaMsg = "Halo Admin " . ($kamar->productKosan->title ?? 'Jumala Living') . ", saya tertarik dengan unit " . ($kamar->room ?? 'Kamar') . " di " . ($kamar->productKosan->title ?? 'Jumala Living') . " yang saat ini sedang terisi. Apakah saya bisa masuk daftar antrean (waiting list) untuk periode sewa berikutnya?";
     $kamarWaUrl = "https://wa.me/" . $waNumber . "?text=" . urlencode($kamarWaMsg);
@@ -174,7 +162,7 @@
                 href="{{ $kamarWaUrl }}" 
                 target="_blank" 
                 rel="noopener noreferrer" 
-                class="w-full py-3 px-4 bg-[#C9A45C] hover:bg-[#3B2314] text-[#FFF8F1] font-black rounded-2xl transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 text-xs text-center"
+                class="w-full py-3 px-4 bg-[#C9A45C] hover:bg-[#3B2314] text-[#3B2314] hover:text-[#FFF8F1] font-black rounded-2xl transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 text-xs text-center"
             >
                 <i class="fa-brands fa-whatsapp text-base"></i>
                 <span>Masuk Waiting List via WA</span>
@@ -193,7 +181,7 @@
         @else
             <a 
                 href="{{ route('form.booking.kamar', $kamar->id) }}" 
-                class="shine w-full py-4 bg-[#D99AA8] hover:bg-[#D99AA8] text-[#FFF8F1] font-black rounded-2xl transition-all shadow-lg hover:shadow-[#D99AA8]/30 flex items-center justify-center gap-2 active:scale-95 text-xs sm:text-sm"
+                class="shine w-full py-4 bg-[#3B2314] hover:bg-[#2A180D] text-[#FFF8F1] font-black rounded-2xl transition-all shadow-lg hover:shadow-[#3B2314]/30 flex items-center justify-center gap-2 active:scale-95 text-xs sm:text-sm"
             >
                 <i class="fa-solid fa-bolt text-[#C9A45C]"></i>
                 <span>Pesan Unit Ini Sekarang</span>

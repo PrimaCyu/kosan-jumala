@@ -62,7 +62,7 @@ class TamuBookingController extends Controller
             'tahun'             => 'nullable|integer|min:0|max:5',
         ];
 
-        if (!app()->runningUnitTests() && config('services.turnstile.enabled', true) && !empty(config('services.turnstile.site_key'))) {
+        if (!app()->runningUnitTests() && config('services.turnstile.enabled', true) && (app()->isProduction() || !empty(config('services.turnstile.site_key')))) {
             $validationRules['cf-turnstile-response'] = ['required', new TurnstileRule];
         }
 

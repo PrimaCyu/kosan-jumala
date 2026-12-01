@@ -1,31 +1,5 @@
 @php
-    $waNumber = '6282146138847';
-    $socialLinks = collect($globalSosmed ?? []);
-
-    $waSosmed = $socialLinks->first(function ($s) {
-        $title = strtolower((string) ($s->title ?? $s->name ?? $s->platform ?? ''));
-        $url = strtolower((string) ($s->url ?? $s->link ?? ''));
-
-        return str_contains($title, 'whatsapp')
-            || $title === 'wa'
-            || str_contains($title, 'wa ')
-            || str_contains($url, 'wa.me');
-    });
-
-    if ($waSosmed) {
-        $link = (string) ($waSosmed->url ?? $waSosmed->link ?? '');
-        $extracted = preg_replace('/[^0-9]/', '', $link);
-
-        if (!empty($extracted)) {
-            if (str_starts_with($extracted, '0')) {
-                $extracted = '62' . substr($extracted, 1);
-            } elseif (str_starts_with($extracted, '8')) {
-                $extracted = '62' . $extracted;
-            }
-
-            $waNumber = $extracted;
-        }
-    }
+    $waNumber = \App\Support\ContactHelper::whatsappFromSocials($globalSosmed ?? []);
 @endphp
 
 <style>

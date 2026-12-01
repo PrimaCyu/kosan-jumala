@@ -113,14 +113,16 @@
         <form action="{{ route('admin.users.update', $u->id) }}" method="POST">
           @csrf
           @method('PUT')
+          <input type="hidden" name="_editing_user_id" value="{{ $u->id }}">
+          @php $isEditingThis = (string) old('_editing_user_id') === (string) $u->id; @endphp
           <div class="modal-body">
             <div class="jl-field">
               <label for="edit_user_name_{{ $u->id }}" class="form-label">Nama lengkap <span class="req" aria-hidden="true">*</span></label>
-              <input type="text" name="name" id="edit_user_name_{{ $u->id }}" class="form-control" value="{{ old('name', $u->name) }}" required>
+              <input type="text" name="name" id="edit_user_name_{{ $u->id }}" class="form-control" value="{{ $isEditingThis ? old('name', $u->name) : $u->name }}" required>
             </div>
             <div class="jl-field">
               <label for="edit_user_email_{{ $u->id }}" class="form-label">Alamat email <span class="req" aria-hidden="true">*</span></label>
-              <input type="email" name="email" id="edit_user_email_{{ $u->id }}" class="form-control" value="{{ old('email', $u->email) }}" required>
+              <input type="email" name="email" id="edit_user_email_{{ $u->id }}" class="form-control" value="{{ $isEditingThis ? old('email', $u->email) : $u->email }}" required>
             </div>
             <div class="jl-field">
               <label for="edit_user_pw_{{ $u->id }}" class="form-label">Password baru</label>
@@ -185,14 +187,15 @@
       </div>
       <form action="{{ route('admin.users.store') }}" method="POST">
         @csrf
+        <input type="hidden" name="_creating_user" value="1">
         <div class="modal-body">
           <div class="jl-field">
             <label for="add_user_name" class="form-label">Nama lengkap <span class="req" aria-hidden="true">*</span></label>
-            <input type="text" name="name" id="add_user_name" class="form-control" placeholder="Contoh: Pengelola Jumala" value="{{ old('name') }}" required>
+            <input type="text" name="name" id="add_user_name" class="form-control" placeholder="Contoh: Pengelola Jumala" value="{{ old('_creating_user') ? old('name') : '' }}" required>
           </div>
           <div class="jl-field">
             <label for="add_user_email" class="form-label">Alamat email <span class="req" aria-hidden="true">*</span></label>
-            <input type="email" name="email" id="add_user_email" class="form-control" placeholder="admin@jumalaliving.com" value="{{ old('email') }}" required>
+            <input type="email" name="email" id="add_user_email" class="form-control" placeholder="admin@jumalaliving.com" value="{{ old('_creating_user') ? old('email') : '' }}" required>
           </div>
           <div class="jl-field">
             <label for="add_user_pw" class="form-label">Password <span class="req" aria-hidden="true">*</span></label>

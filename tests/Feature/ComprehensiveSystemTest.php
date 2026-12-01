@@ -1331,4 +1331,313 @@ class ComprehensiveSystemTest extends TestCase
 
         $this->assertEquals($initialViews + 1, (int) $this->kamarA->fresh()->views);
     }
+
+    public function test_approve_booking_rejects_rejected_and_unavailable_room_and_tamu_hides_secrets(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $rejectedTamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Rejected Tenant',
+            'email'                  => 'rejected-tenant@example.com',
+            'telp'                   => '08111111191',
+            'start_date'             => now()->addDays(5)->format('Y-m-d'),
+            'end_date'               => now()->addDays(35)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'transfer',
+            'proof_of_transfer'      => 'tamu/proof-of-transfer/secret-proof.png',
+            'total_price'            => 1000000,
+            'status'                 => 'reject',
+        ]);
+
+        // Verify Tamu serialization hides secret fields
+        $serialized = $rejectedTamu->toArray();
+        $this->assertArrayNotHasKey('access_token', $serialized);
+        $this->assertArrayNotHasKey('proof_of_transfer', $serialized);
+
+        // Cannot re-approve rejected booking
+        $resRejected = $this->put(route('admin.booking.approve', $rejectedTamu->id));
+        $resRejected->assertSessionHas('failed');
+        $this->assertEquals('reject', $rejectedTamu->fresh()->status);
+
+        // Cannot approve pending booking if room is tidak_tersedia
+        $pendingTamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Unavailable Room Pending',
+            'email'                  => 'unavail@example.com',
+            'telp'                   => '08111111192',
+            'start_date'             => now()->addDays(40)->format('Y-m-d'),
+            'end_date'               => now()->addDays(70)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1000000,
+            'status'                 => 'pending',
+        ]);
+        $this->kamarA->update(['status_ketersediaan' => 'tidak_tersedia']);
+
+        $resUnavailable = $this->put(route('admin.booking.approve', $pendingTamu->id));
+        $resUnavailable->assertSessionHas('failed');
+        $this->assertEquals('pending', $pendingTamu->fresh()->status);
+    }
+
+    public function test_non_seamless_renewal_preserves_history_and_blocks_non_approved_and_destroy_guards(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $pendingTamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Pending Cannot Renew',
+            'email'                  => 'pending-renew@example.com',
+            'telp'                   => '08111111193',
+            'start_date'             => now()->addDays(15)->format('Y-m-d'),
+            'end_date'               => now()->addDays(45)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1000000,
+            'status'                 => 'pending',
+        ]);
+
+        // Room deletion is blocked while active pending booking exists
+        $delPending = $this->delete(route('admin.kamar.destroy', $this->kamarA->id));
+        $delPending->assertSessionHas('failed');
+        $this->assertNotSoftDeleted('product_kamar_kosans', ['id' => $this->kamarA->id]);
+
+        // Renewing a pending booking is blocked
+        $renewPending = $this->put(route('admin.kamar.tamu.renew', [$this->kamarA->id, $pendingTamu->id]), [
+            'bulan' => 1,
+        ]);
+        $renewPending->assertSessionHas('failed');
+        $this->assertEquals('pending', $pendingTamu->fresh()->status);
+
+        // Approve booking (upcoming booking on future date) -> room delete still blocked
+        $pendingTamu->update(['status' => 'approved']);
+        $delUpcoming = $this->delete(route('admin.kamar.destroy', $this->kamarA->id));
+        $delUpcoming->assertSessionHas('failed');
+
+        // Explicit start_date renewal (non-seamless) preserves historical Tamu row and creates new Tamu + payment
+        $originalStart = $pendingTamu->start_date->toDateString();
+        $originalTotal = (float) $pendingTamu->total_price;
+        $newStart = now()->addDays(50)->toDateString();
+
+        $renewRes = $this->put(route('admin.kamar.tamu.renew', [$this->kamarA->id, $pendingTamu->id]), [
+            'start_date' => $newStart,
+            'bulan'      => 1,
+        ]);
+        $renewRes->assertSessionHas('success');
+
+        $pendingTamu->refresh();
+        $this->assertEquals($originalStart, $pendingTamu->start_date->toDateString());
+        $this->assertEquals($originalTotal, (float) $pendingTamu->total_price);
+
+        $newTamu = Tamu::where('product_kamar_kosan_id', $this->kamarA->id)
+            ->where('id', '!=', $pendingTamu->id)
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($newTamu);
+        $this->assertEquals($newStart, $newTamu->start_date->toDateString());
+        $this->assertTrue(BookingPayment::where('tamu_id', $newTamu->id)->where('type', 'renewal')->exists());
+    }
+
+    public function test_kosan_available_rooms_count_and_public_route_throttles(): void
+    {
+        Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Active Pending Consistency',
+            'email'                  => 'pending-sync@example.com',
+            'telp'                   => '08111111194',
+            'start_date'             => now()->addDays(2)->format('Y-m-d'),
+            'end_date'               => now()->addDays(32)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 1000000,
+            'status'                 => 'pending',
+        ]);
+
+        $synced = $this->kosan->syncAvailableCount();
+        $unloadedCount = $this->kosan->fresh()->available_rooms_count;
+        $loadedCount = ProductKosan::with('productKamarKosan.tamu')->findOrFail($this->kosan->id)->available_rooms_count;
+
+        $this->assertEquals($loadedCount, $unloadedCount);
+        $this->assertEquals($loadedCount, $synced);
+
+        $router = app('router');
+        foreach (['booking.success', 'booking.download.invoice', 'check.date.kamar', 'api.wilayah.provinces'] as $routeName) {
+            $route = $router->getRoutes()->getByName($routeName);
+            $this->assertNotNull($route, "Missing route {$routeName}");
+            $hasThrottle = collect($route->gatherMiddleware())->contains(fn ($m) => str_starts_with((string) $m, 'throttle:'));
+            $this->assertTrue($hasThrottle, "Route {$routeName} should have throttle middleware");
+        }
+    }
+
+    public function test_batch2_ui_contact_helper_eticket_breakdown_and_admin_form_safety(): void
+    {
+        // ContactHelper normalization across leading 0, 8, and +62 URLs
+        $this->assertEquals('6281234567890', \App\Support\ContactHelper::normalizeWhatsappNumber('0812-3456-7890'));
+        $this->assertEquals('6281234567890', \App\Support\ContactHelper::normalizeWhatsappNumber('81234567890'));
+        $this->assertEquals('6281234567890', \App\Support\ContactHelper::normalizeWhatsappNumber('https://wa.me/081234567890'));
+
+        \App\Models\SosialMedia::create([
+            'title' => 'WhatsApp Admin',
+            'icon'  => 'bi-whatsapp',
+            'url'   => 'https://wa.me/081299998888',
+        ]);
+        Cache::forget('global_sosial_media');
+
+        $tamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Batch2 E-Ticket User',
+            'email'                  => 'batch2@example.com',
+            'telp'                   => '081234567891',
+            'start_date'             => now()->addDays(2)->format('Y-m-d'),
+            'end_date'               => now()->addDays(32)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'base_price'             => 1000000,
+            'discount_amount'        => 100000,
+            'ppn_percentage'         => 11,
+            'ppn_amount'             => 99000,
+            'total_price'            => 999000,
+            'status'                 => 'pending',
+        ]);
+
+        $successRes = $this->get(route('booking.success', $tamu->access_token));
+        $successRes->assertStatus(200);
+        $successRes->assertSee('fa-shield-halved', false);
+        $successRes->assertDontSee('fa-shield-check', false);
+        $successRes->assertSee('https://wa.me/6281299998888', false);
+        $successRes->assertSee('Subtotal Sewa');
+        $successRes->assertSee('1.000.000');
+        $successRes->assertSee('99.000');
+
+        $bookingFormRes = $this->get(route('form.booking.kamar', $this->kamarA->id));
+        $bookingFormRes->assertStatus(200);
+        $bookingFormRes->assertDontSee('fa-calendar-exclamation', false);
+
+        $this->actingAs($this->superAdmin);
+        $usersRes = $this->get(route('admin.users.index'));
+        $usersRes->assertStatus(200);
+        $usersRes->assertSee('name="_editing_user_id"', false);
+
+        $propertiRes = $this->get(route('admin.properti.edit'));
+        $propertiRes->assertStatus(200);
+        $propertiRes->assertSee('form.dataset.submitLoading', false);
+    }
+
+    public function test_batch3_dashboard_sql_aggregation_sosmed_http_validation_and_gallery_a11y(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        // 1. SosialMedia rejects non-HTTP schemes like javascript:// and accepts https://
+        $badSosmedRes = $this->post(route('admin.sosial.media.insert'), [
+            'title' => 'Bad Link',
+            'url'   => 'javascript://alert(1)',
+        ]);
+        $badSosmedRes->assertSessionHasErrors(['url']);
+
+        $goodSosmedRes = $this->post(route('admin.sosial.media.insert'), [
+            'title' => 'Instagram Official',
+            'url'   => 'https://instagram.com/jumalaliving',
+        ]);
+        $goodSosmedRes->assertSessionHas('success');
+
+        // 2. Dashboard SQL aggregation combines BookingPayment + legacy Tamu and filters activePending()
+        $paidTamu = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'SQL Agg Payment',
+            'email'                  => 'sqlagg@example.com',
+            'telp'                   => '081234567892',
+            'start_date'             => now()->subDays(2)->format('Y-m-d'),
+            'end_date'               => now()->addDays(28)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'transfer',
+            'total_price'            => 1500000,
+            'status'                 => 'approved',
+            'processed_at'           => now(),
+        ]);
+        BookingPayment::create([
+            'tamu_id'        => $paidTamu->id,
+            'type'           => 'initial',
+            'payment_method' => 'transfer',
+            'amount'         => 1500000,
+            'period_start'   => $paidTamu->start_date->toDateString(),
+            'period_end'     => $paidTamu->end_date->toDateString(),
+            'paid_at'        => now(),
+        ]);
+
+        // Legacy approved tenant without BookingPayment row
+        Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'SQL Agg Legacy',
+            'email'                  => 'sqllegacy@example.com',
+            'telp'                   => '081234567893',
+            'start_date'             => now()->addDays(35)->format('Y-m-d'),
+            'end_date'               => now()->addDays(65)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'cash',
+            'total_price'            => 500000,
+            'status'                 => 'approved',
+            'processed_at'           => now(),
+        ]);
+
+        // Stale unpaid pending booking (>2h) must NOT inflate dashboard active pending count
+        $stalePending = Tamu::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'name'                   => 'Stale Unpaid Pending',
+            'email'                  => 'stalepending@example.com',
+            'telp'                   => '081234567894',
+            'start_date'             => now()->addDays(70)->format('Y-m-d'),
+            'end_date'               => now()->addDays(100)->format('Y-m-d'),
+            'start_time'             => '12:00',
+            'payment_method'         => 'transfer',
+            'total_price'            => 1000000,
+            'status'                 => 'pending',
+        ]);
+        Tamu::where('id', $stalePending->id)->update(['created_at' => now()->subHours(5)]);
+
+        $dashRes = $this->get(route('admin.dashboard'));
+        $dashRes->assertStatus(200);
+        $dashRes->assertViewHas('totalRevenue', 2000000.0);
+        $dashRes->assertViewHas('currentMonthRevenue', 2000000.0);
+        $dashRes->assertViewHas('pendingBookingsCount', 0);
+
+        // 3. Frontend gallery keyboard accessibility & reduced motion on booking-success
+        ProductKamarImageKosan::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'image'                  => 'kamar/test-img-1.jpg',
+        ]);
+        ProductKamarImageKosan::create([
+            'product_kamar_kosan_id' => $this->kamarA->id,
+            'image'                  => 'kamar/test-img-2.jpg',
+        ]);
+        Cache::flush();
+
+        $detailRes = $this->get(route('kamar.detail', $this->kamarA->id));
+        $detailRes->assertStatus(200);
+        $detailRes->assertSee('role="button"', false);
+        $detailRes->assertSee('tabindex="0"', false);
+        $detailRes->assertSee('onkeydown=', false);
+        $detailRes->assertSee('loading="lazy"', false);
+
+        $successRes = $this->get(route('booking.success', $stalePending->access_token));
+        $successRes->assertStatus(200);
+        $successRes->assertSee('motion-reduce:animate-none', false);
+    }
+
+    public function test_batch4_legacy_cleanup_and_pdf_brand_palette(): void
+    {
+        $this->assertFileDoesNotExist(public_path('assets-dashboard-admin/css/custom-admin.css'));
+        $this->assertFileDoesNotExist(public_path('assets-dashboard-admin/css/adminlte.min.css'));
+        $this->assertFileExists(public_path('assets-dashboard-admin/css/jl-admin.css'));
+
+        $invoiceView = file_get_contents(resource_path('views/pdf/booking_invoice.blade.php'));
+        $this->assertIsString($invoiceView);
+        $this->assertStringContainsString('#C9A45C', $invoiceView);
+        $this->assertStringNotContainsString('#E60049', $invoiceView);
+        $this->assertStringNotContainsString('#F3A833', $invoiceView);
+        $this->assertStringNotContainsString('📌', $invoiceView);
+
+        $galleryPartial = file_get_contents(resource_path('views/frontend/kosan/kamar/partials/_gallery.blade.php'));
+        $this->assertIsString($galleryPartial);
+        $this->assertStringNotContainsString('unsplash.com', $galleryPartial);
+    }
 }

@@ -256,8 +256,8 @@
             top: 50%;
             transform: translateY(-50%);
             z-index: 8;
-            width: 34px;
-            height: 34px;
+            width: 40px;
+            height: 40px;
             border-radius: 9999px;
             border: 1px solid rgba(255,248,241,.28);
             background: rgba(59,35,20,.68);
@@ -269,6 +269,13 @@
             cursor: pointer;
             backdrop-filter: blur(6px);
             transition: opacity .2s ease, background .2s ease, border-color .2s ease;
+        }
+
+        @media (max-width: 768px) {
+            .jl-slider-btn {
+                width: 44px;
+                height: 44px;
+            }
         }
 
         .jl-about-gallery .jl-slider-btn {
@@ -323,17 +330,34 @@
         }
 
         .jl-slider-dot {
+            position: relative;
             width: 6px;
             height: 6px;
+            min-height: 12px;
             border-radius: 9999px;
             border: none;
             padding: 0;
-            background: rgba(255,248,241,.45);
+            background: transparent;
             cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .jl-slider-dot::after {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 9999px;
+            background: rgba(255,248,241,.45);
             transition: width .25s ease, background .25s ease;
         }
 
         .jl-slider-dot.is-active {
+            width: 18px;
+        }
+
+        .jl-slider-dot.is-active::after {
             width: 18px;
             background: var(--jl-gold);
         }
@@ -513,30 +537,7 @@
         @include('frontend.navbar')
 
     @php
-        $waNumber = '6282146138847';
-
-        $waSosmed = collect($globalSosmed ?? [])->first(function ($s) {
-            $title = strtolower((string) ($s->title ?? $s->name ?? $s->platform ?? ''));
-            $url = strtolower((string) ($s->url ?? $s->link ?? ''));
-
-            return str_contains($title, 'whatsapp')
-                || $title === 'wa'
-                || str_contains($url, 'wa.me');
-        });
-
-        if ($waSosmed) {
-            $digits = preg_replace('/[^0-9]/', '', (string) ($waSosmed->url ?? $waSosmed->link ?? ''));
-
-            if ($digits) {
-                if (str_starts_with($digits, '0')) {
-                    $digits = '62' . substr($digits, 1);
-                } elseif (str_starts_with($digits, '8')) {
-                    $digits = '62' . $digits;
-                }
-
-                $waNumber = $digits;
-            }
-        }
+        $waNumber = \App\Support\ContactHelper::whatsappFromSocials($globalSosmed ?? []);
 
         $waUrl = 'https://wa.me/' . $waNumber . '?text=' . rawurlencode(
             'Halo Admin ' . $propertyTitle . ', saya tertarik untuk menanyakan pilihan kamar dan reservasi.'
@@ -1146,10 +1147,9 @@
                             $finalPrice = $monthlyPrice;
 
                             if ($monthlyPrice && $discount > 0) {
-                                $finalPrice = max(
-                                    0,
-                                    round($monthlyPrice - ($monthlyPrice * $discount / 100))
-                                );
+                                $finalPrice = $discount <= 100
+                                    ? max(0, round($monthlyPrice - ($monthlyPrice * $discount / 100)))
+                                    : max(0, round($monthlyPrice - $discount));
                             }
 
                             $status = in_array(
@@ -1260,7 +1260,7 @@
                                                 </span>
 
                                                 <span class="text-[10px] font-bold text-[#D99AA8] bg-[#D99AA8]/15 px-2 py-1 rounded-full">
-                                                    -{{ round($discount) }}%
+                                                    {{ $discount <= 100 ? '-' . round($discount) . '%' : 'Hemat Rp ' . number_format($discount, 0, ',', '.') }}
                                                 </span>
 
                                             </div>
@@ -1897,6 +1897,12 @@
             const roomGrid = document.getElementById('room-grid');
             const roomEmpty = document.getElementById('room-empty');
 
+            if (roomGrid) {
+                Array.from(roomGrid.querySelectorAll('.room-card')).forEach((card, idx) => {
+                    card.dataset.originalIndex = String(idx);
+                });
+            }
+
             function updateRoomView() {
 
                 if (!roomGrid) return;
@@ -1920,24 +1926,20 @@
 
                 });
 
-                if (roomSort?.value && roomSort.value !== 'default') {
+                const sortMode = roomSort?.value || 'default';
+                const sortedCards = [...cards].sort((a, b) => {
+                    if (sortMode === 'price-asc') {
+                        return Number(a.dataset.price || 0) - Number(b.dataset.price || 0);
+                    }
+                    if (sortMode === 'price-desc') {
+                        return Number(b.dataset.price || 0) - Number(a.dataset.price || 0);
+                    }
+                    return Number(a.dataset.originalIndex || 0) - Number(b.dataset.originalIndex || 0);
+                });
 
-                    const sortedCards = [...cards].sort((a, b) => {
-
-                        const av = Number(a.dataset.price || 0);
-                        const bv = Number(b.dataset.price || 0);
-
-                        return roomSort.value === 'price-asc'
-                            ? av - bv
-                            : bv - av;
-
-                    });
-
-                    sortedCards.forEach(card => {
-                        roomGrid.appendChild(card);
-                    });
-
-                }
+                sortedCards.forEach(card => {
+                    roomGrid.appendChild(card);
+                });
 
                 if (roomEmpty) {
 

@@ -38,17 +38,17 @@ Route::get('/kamar/detail/{product_kamar_kosan?}', [HomeController::class, 'kama
 Route::get('/kamar/booking/{product_kamar_kosan}', [HomeController::class, 'formBooking'])->name('form.booking.kamar');
 
 Route::post('/booking/kamar/{product_kamar_kosan}', [TamuBookingController::class, 'booking'])->middleware('throttle:10,1')->name('tamu.booking');
-Route::get('/booking/success/{token}', [TamuBookingController::class, 'bookingSuccess'])->name('booking.success');
-Route::get('/booking/download-invoice/{token}', [TamuBookingController::class, 'downloadInvoice'])->name('booking.download.invoice');
+Route::get('/booking/success/{token}', [TamuBookingController::class, 'bookingSuccess'])->middleware('throttle:30,1')->name('booking.success');
+Route::get('/booking/download-invoice/{token}', [TamuBookingController::class, 'downloadInvoice'])->middleware('throttle:20,1')->name('booking.download.invoice');
 
-Route::get('/check-date/kamar/{id}', [HomeController::class, 'checkDateKamar'])->name('check.date.kamar');
+Route::get('/check-date/kamar/{id}', [HomeController::class, 'checkDateKamar'])->middleware('throttle:60,1')->name('check.date.kamar');
 
 /*
 |--------------------------------------------------------------------------
 | Wilayah Indonesia Dependent Dropdown API (Provinsi -> Kab/Kota -> Kecamatan)
 |--------------------------------------------------------------------------
 */
-Route::prefix('/api/wilayah')->controller(WilayahController::class)->name('api.wilayah.')->group(function () {
+Route::prefix('/api/wilayah')->middleware('throttle:60,1')->controller(WilayahController::class)->name('api.wilayah.')->group(function () {
     Route::get('/provinces', 'provinces')->name('provinces');
     Route::get('/regencies/{provinceId}', 'regencies')->name('regencies');
     Route::get('/districts/{regencyId}', 'districts')->name('districts');

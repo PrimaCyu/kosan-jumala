@@ -20,9 +20,8 @@ class KosanController extends Controller
         $kosan = ProductKosan::jumala()->load([
             'productImageKosan' => fn ($q) => $q->orderBy('id'),
         ]);
-        $provinces = WilayahService::getProvinces();
 
-        return view('backend.dashboard.properti.edit', compact('kosan', 'provinces'));
+        return view('backend.dashboard.properti.edit', compact('kosan'));
     }
 
     public function updateProperti(Request $request)

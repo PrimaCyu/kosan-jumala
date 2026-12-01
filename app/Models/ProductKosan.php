@@ -126,20 +126,24 @@ class ProductKosan extends Model
         }
 
         $today = now()->toDateString();
-        $occupiedBookable = $this->productKamarKosan()
+        $occupiedOrPendingBookable = $this->productKamarKosan()
             ->where(function ($q) {
                 $q->whereNull('status_ketersediaan')
                   ->orWhere('status_ketersediaan', '!=', 'tidak_tersedia');
             })
             ->whereHas('tamu', function ($q) use ($today) {
-                $q->where('status', 'approved')
-                  ->whereNull('checked_out_at')
-                  ->whereDate('start_date', '<=', $today)
-                  ->whereDate('end_date', '>=', $today);
+                $q->where(function ($approvedQ) use ($today) {
+                    $approvedQ->where('status', 'approved')
+                              ->whereNull('checked_out_at')
+                              ->whereDate('start_date', '<=', $today)
+                              ->whereDate('end_date', '>=', $today);
+                })->orWhere(function ($pendingQ) {
+                    $pendingQ->activePending();
+                });
             })
             ->count();
 
-        $available = max(0, $totalBookable - $occupiedBookable);
+        $available = max(0, $totalBookable - $occupiedOrPendingBookable);
         $this->update(['tersedia' => $available]);
         return $available;
     }
@@ -210,10 +214,14 @@ class ProductKosan extends Model
                   ->orWhere('status_ketersediaan', '!=', 'tidak_tersedia');
             })
             ->whereDoesntHave('tamu', function ($q) use ($today) {
-                $q->where('status', 'approved')
-                  ->whereNull('checked_out_at')
-                  ->whereDate('start_date', '<=', $today)
-                  ->whereDate('end_date', '>=', $today);
+                $q->where(function ($approvedQ) use ($today) {
+                    $approvedQ->where('status', 'approved')
+                              ->whereNull('checked_out_at')
+                              ->whereDate('start_date', '<=', $today)
+                              ->whereDate('end_date', '>=', $today);
+                })->orWhere(function ($pendingQ) {
+                    $pendingQ->activePending();
+                });
             })
             ->count();
 

@@ -19,11 +19,16 @@ class BookingAdminController extends Controller
     {
         $baseScope = Tamu::query();
 
-        // Calculate counts for tabs
-        $countPending  = (clone $baseScope)->where('status', 'pending')->count();
-        $countApproved = (clone $baseScope)->where('status', 'approved')->count();
-        $countReject   = (clone $baseScope)->where('status', 'reject')->count();
-        $countAll      = (clone $baseScope)->count();
+        // Calculate counts for tabs in a single grouped query
+        $statusCounts = (clone $baseScope)
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $countPending  = (int) ($statusCounts['pending'] ?? 0);
+        $countApproved = (int) ($statusCounts['approved'] ?? 0);
+        $countReject   = (int) ($statusCounts['reject'] ?? 0);
+        $countAll      = (int) $statusCounts->sum();
 
         // Determine active status filter (defaults to pending if any pending exist, otherwise all)
         $statusFilter = $request->get('status');
@@ -86,10 +91,23 @@ class BookingAdminController extends Controller
                     ];
                 }
 
-                if ($dataTamu->product_kamar_kosan_id) {
-                    \App\Models\ProductKamarKosan::where('id', $dataTamu->product_kamar_kosan_id)
+                if ($dataTamu->status !== 'pending') {
+                    throw new \DomainException('Hanya booking berstatus pending yang dapat disetujui. Booking yang sudah ditolak atau kedaluwarsa tidak dapat disetujui kembali.');
+                }
+
+                if (!is_null($dataTamu->checked_out_at)) {
+                    throw new \DomainException('Booking ini sudah berstatus check-out sehingga tidak dapat disetujui kembali.');
+                }
+
+                $kamar = $dataTamu->product_kamar_kosan_id
+                    ? \App\Models\ProductKamarKosan::withTrashed()
+                        ->where('id', $dataTamu->product_kamar_kosan_id)
                         ->lockForUpdate()
-                        ->first();
+                        ->first()
+                    : null;
+
+                if (!$kamar || $kamar->trashed() || !$kamar->isBookable()) {
+                    throw new \DomainException('Tidak dapat menyetujui: Unit kamar sudah dihapus atau sedang tidak tersedia untuk dipesan.');
                 }
 
                 $startDay = \Carbon\Carbon::parse($dataTamu->start_date)->toDateString();
@@ -185,14 +203,7 @@ class BookingAdminController extends Controller
         Cache::forget('home_kamar_list');
         Cache::forget('home_kosan_list');
 
-        $waSosmed = SosialMedia::where('title', 'like', '%whatsapp%')->orWhere('url', 'like', '%wa.me%')->first();
-        $waNumber = '6282146138847';
-        if ($waSosmed) {
-            preg_match('/[0-9]{9,15}/', $waSosmed->url, $m);
-            if (!empty($m[0])) {
-                $waNumber = $m[0];
-            }
-        }
+        $waNumber = \App\Support\ContactHelper::whatsappFromSocials();
 
         // Kirim email konfirmasi persetujuan (Approved) & kwitansi PDF (di-render lazy oleh queue worker)
         try {
@@ -288,14 +299,7 @@ class BookingAdminController extends Controller
         try {
             if (!empty($dataTamu->email)) {
                 $dataTamu->load(['productKamarKosan.productKosan']);
-                $waSosmed = SosialMedia::where('title', 'like', '%whatsapp%')->orWhere('url', 'like', '%wa.me%')->first();
-                $waNumber = '6282146138847';
-                if ($waSosmed) {
-                    preg_match('/[0-9]{9,15}/', $waSosmed->url, $m);
-                    if (!empty($m[0])) {
-                        $waNumber = $m[0];
-                    }
-                }
+                $waNumber = \App\Support\ContactHelper::whatsappFromSocials();
 
                 Mail::to($dataTamu->email)->queue(new BookingRejectedMail($dataTamu, $reason, $waNumber));
             }

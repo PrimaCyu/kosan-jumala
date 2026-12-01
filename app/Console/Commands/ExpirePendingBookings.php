@@ -7,6 +7,7 @@ use App\Models\SosialMedia;
 use App\Models\Tamu;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -62,11 +63,7 @@ class ExpirePendingBookings extends Command
             return 0;
         }
 
-        $waSosmed = SosialMedia::where('title', 'like', '%whatsapp%')->orWhere('url', 'like', '%wa.me%')->first();
-        $waNumber = '6282146138847';
-        if ($waSosmed && preg_match('/[0-9]{9,15}/', (string) $waSosmed->url, $m)) {
-            $waNumber = $m[0];
-        }
+        $waNumber = \App\Support\ContactHelper::whatsappFromSocials();
 
         $count = 0;
         $kosanIds = [];
@@ -78,22 +75,41 @@ class ExpirePendingBookings extends Command
                 ? "Batas waktu verifikasi admin (1x{$limitHours} jam) telah berakhir."
                 : "Batas waktu pembayaran habis (otomatis kedaluwarsa setelah {$limitHours} jam).";
 
-            $booking->update([
-                'status'           => 'reject',
-                'rejection_reason' => $reason,
-                'processed_at'     => now(),
-            ]);
+            $expiredBooking = DB::transaction(function () use ($booking, $reason) {
+                $lockedBooking = Tamu::with('productKamarKosan.productKosan')
+                    ->where('id', $booking->id)
+                    ->where('status', 'pending')
+                    ->whereNull('checked_out_at')
+                    ->lockForUpdate()
+                    ->first();
 
-            if (!empty($booking->email)) {
+                if (!$lockedBooking) {
+                    return null;
+                }
+
+                $lockedBooking->update([
+                    'status'           => 'reject',
+                    'rejection_reason' => $reason,
+                    'processed_at'     => now(),
+                ]);
+
+                return $lockedBooking;
+            });
+
+            if (!$expiredBooking) {
+                continue;
+            }
+
+            if (!empty($expiredBooking->email)) {
                 try {
-                    Mail::to($booking->email)->queue(new BookingRejectedMail($booking, $reason, $waNumber));
+                    Mail::to($expiredBooking->email)->queue(new BookingRejectedMail($expiredBooking, $reason, $waNumber));
                 } catch (\Exception $e) {
-                    Log::error('Gagal mengirim email expired booking ke ' . $booking->email . ': ' . $e->getMessage());
+                    Log::error('Gagal mengirim email expired booking ke ' . $expiredBooking->email . ': ' . $e->getMessage());
                 }
             }
 
-            if ($booking->productKamarKosan && $booking->productKamarKosan->product_kosan_id) {
-                $kosanIds[] = $booking->productKamarKosan->product_kosan_id;
+            if ($expiredBooking->productKamarKosan && $expiredBooking->productKamarKosan->product_kosan_id) {
+                $kosanIds[] = $expiredBooking->productKamarKosan->product_kosan_id;
             }
             $count++;
         }

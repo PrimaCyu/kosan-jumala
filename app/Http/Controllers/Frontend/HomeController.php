@@ -76,7 +76,7 @@ class HomeController extends Controller
         }
 
         $kosanList = Cache::remember('home_kosan_list', 3600, function () {
-            return ProductKosan::with(['productImageKosan', 'productKamarKosan.priceKamar'])->get();
+            return ProductKosan::with(['productImageKosan', 'productKamarKosan.tamu'])->get();
         });
 
         $testimonis = Cache::remember('home_testimonis', 3600, function () {

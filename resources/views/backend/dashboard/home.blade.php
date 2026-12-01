@@ -209,8 +209,8 @@
       const ctx = document.getElementById('revenueChart');
       if (!ctx) return;
 
-      const labels = {!! json_encode(array_column($revenueTrend, 'month')) !!};
-      const values = {!! json_encode(array_column($revenueTrend, 'revenue')) !!};
+      const labels = @json(array_column($revenueTrend, 'month'));
+      const values = @json(array_column($revenueTrend, 'revenue'));
 
       const chartCtx = ctx.getContext('2d');
       const areaGradient = chartCtx.createLinearGradient(0, 0, 0, 240);
