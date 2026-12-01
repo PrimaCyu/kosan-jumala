@@ -24,9 +24,16 @@
 <div class="app-content">
   <div class="container-fluid">
 
-    @if(!empty($operationalAlerts) && count($operationalAlerts) > 0)
+    @php
+      $hasPendingTable = !empty($pendingBookings) && $pendingBookings->count() > 0;
+      $visibleAlerts = collect($operationalAlerts ?? [])
+        ->when($hasPendingTable, fn ($c) => $c->reject(fn ($a) => ($a['type'] ?? null) === 'pending_booking'))
+        ->values();
+    @endphp
+
+    @if($visibleAlerts->isNotEmpty())
       <div class="mb-4">
-        @foreach($operationalAlerts as $alert)
+        @foreach($visibleAlerts as $alert)
           <div class="jl-callout">
             <div class="min-w-0">
               <strong>{{ $alert['title'] }}</strong>
@@ -44,12 +51,15 @@
     <div class="jl-stats">
       <x-admin.stat
         label="Total kamar"
+        icon="bi-door-open"
         :value="$totalKamar . ' unit'"
+        :progress="$occupancyRate"
         :description="'Okupansi ' . $occupancyRate . '%' . ($unavailableKamar > 0 ? ' · ' . $unavailableKamar . ' nonaktif' : '')"
         :href="route('admin.kamar.index')" />
 
       <x-admin.stat
         label="Kamar tersedia"
+        icon="bi-check-circle"
         :value="$availableKamar . ' unit'"
         :description="$availableKamar > 0 ? 'Siap dipesan online' : 'Belum ada unit kosong'"
         :tone="$availableKamar > 0 ? 'success' : null"
@@ -57,6 +67,7 @@
 
       <x-admin.stat
         label="Kamar terisi"
+        icon="bi-person-check"
         :value="$occupiedKamar . ' unit'"
         :description="($pendingKamar ?? 0) > 0 ? $pendingKamar . ' menunggu verifikasi' : 'Penghuni aktif saat ini'"
         :tone="($pendingKamar ?? 0) > 0 ? 'warning' : null"
@@ -64,13 +75,64 @@
 
       <x-admin.stat
         label="Pendapatan bulan ini"
+        icon="bi-wallet2"
         :value="'Rp ' . number_format((float) $currentMonthRevenue, 0, ',', '.')"
         :description="'6 bln terakhir: Rp ' . number_format((float) $sixMonthTotal, 0, ',', '.')"
         :href="route('admin.booking.index', ['status' => 'approved'])" />
     </div>
 
+    @if(!empty($pendingBookings) && $pendingBookings->count() > 0)
+      <x-admin.section title="Menunggu verifikasi" icon="bi-inbox" description="Permintaan booking terbaru yang memerlukan peninjauan admin." :flush="true">
+        <x-slot:actions>
+          <a href="{{ route('admin.booking.index', ['status' => 'pending']) }}" class="btn btn-light btn-sm">
+            Buka semua ({{ $pendingBookings->count() }}) <i class="bi bi-arrow-right"></i>
+          </a>
+        </x-slot:actions>
+
+        <div class="jl-table-wrap">
+          <table class="table table-hover jl-table-min-md">
+            <thead>
+              <tr>
+                <th>Pemesan</th>
+                <th>Unit kamar</th>
+                <th>Total tagihan</th>
+                <th>Masuk</th>
+                <th class="text-end"><span class="visually-hidden">Aksi</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach($pendingBookings->take(4) as $pb)
+                <tr>
+                  <td>
+                    <div class="jl-cell-title">{{ $pb->name }}</div>
+                    <div class="jl-cell-sub">{{ $pb->telp }}</div>
+                  </td>
+                  <td>
+                    <div class="jl-cell-title fw-medium">{{ $pb->productKamarKosan->room ?? 'Kamar' }}</div>
+                    <div class="jl-cell-sub">{{ $pb->payment_method_label ?? ucfirst($pb->payment_method ?? 'Transfer') }}</div>
+                  </td>
+                  <td class="jl-num text-nowrap">
+                    <div class="jl-cell-title">Rp {{ number_format((float) $pb->total_price, 0, ',', '.') }}</div>
+                    <div class="jl-cell-sub">{{ $pb->created_at ? $pb->created_at->diffForHumans() : '—' }}</div>
+                  </td>
+                  <td class="jl-num text-nowrap">
+                    {{ \Carbon\Carbon::parse($pb->start_date)->isoFormat('D MMM Y') }}
+                  </td>
+                  <td class="text-end text-nowrap">
+                    <a href="{{ route('admin.booking.index', ['status' => 'pending']) }}" class="jl-link-action">
+                      <i class="bi bi-check2-circle"></i> Tinjau
+                    </a>
+                  </td>
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
+      </x-admin.section>
+    @endif
+
     <!-- Ringkasan Data Kamar -->
-    <x-admin.section title="Ringkasan kamar" description="Daftar unit kamar beserta harga sewa dan status ketersediaan terbaru." :flush="true">
+    <x-admin.section title="Ringkasan kamar" icon="bi-door-open" description="Daftar unit kamar beserta harga sewa dan status ketersediaan terbaru." :flush="true">
       <x-slot:actions>
         <a href="{{ route('admin.kamar.index') }}" class="btn btn-light btn-sm">
           Semua kamar <i class="bi bi-arrow-right"></i>
@@ -144,8 +206,12 @@
                 </td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <a href="{{ route('admin.kamar.show', $room->id) }}" class="btn btn-light btn-sm">Detail</a>
-                    <a href="{{ route('admin.kamar.edit', $room->id) }}" class="btn btn-light btn-sm">Edit</a>
+                    <a href="{{ route('admin.kamar.show', $room->id) }}" class="jl-link-action is-muted">
+                      <i class="bi bi-eye"></i> Detail
+                    </a>
+                    <a href="{{ route('admin.kamar.edit', $room->id) }}" class="jl-link-action">
+                      <i class="bi bi-pencil-square"></i> Edit
+                    </a>
                   </div>
                 </td>
               </tr>
@@ -166,7 +232,7 @@
     <!-- Pendapatan & Aktivitas Terbaru -->
     <div class="row g-4">
       <div class="col-12 col-lg-7">
-        <x-admin.section title="Pendapatan sewa" description="Rekap 6 bulan terakhir berdasarkan pembayaran disetujui." class="h-100 mb-0">
+        <x-admin.section title="Pendapatan sewa" icon="bi-graph-up-arrow" description="Rekap 6 bulan terakhir berdasarkan pembayaran disetujui." class="h-100 mb-0">
           <x-slot:actions>
             <span class="badge badge-subtle-gold jl-num">Total 6 bln: Rp {{ number_format($sixMonthTotal, 0, ',', '.') }}</span>
           </x-slot:actions>
@@ -177,7 +243,7 @@
       </div>
 
       <div class="col-12 col-lg-5">
-        <x-admin.section title="Aktivitas terbaru" description="Pembaruan kamar dan transaksi terkini." class="h-100 mb-0">
+        <x-admin.section title="Aktivitas terbaru" icon="bi-clock-history" description="Pembaruan kamar dan transaksi terkini." class="h-100 mb-0">
           <x-slot:actions>
             <a href="{{ route('admin.booking.index') }}" class="btn btn-link fs-8">Semua booking</a>
           </x-slot:actions>
@@ -214,8 +280,8 @@
 
       const chartCtx = ctx.getContext('2d');
       const areaGradient = chartCtx.createLinearGradient(0, 0, 0, 240);
-      areaGradient.addColorStop(0, 'rgba(198, 161, 91, 0.22)');
-      areaGradient.addColorStop(1, 'rgba(198, 161, 91, 0.0)');
+      areaGradient.addColorStop(0, 'rgba(199, 162, 84, 0.24)');
+      areaGradient.addColorStop(1, 'rgba(199, 162, 84, 0.0)');
 
       new Chart(ctx, {
         type: 'line',
@@ -224,18 +290,18 @@
           datasets: [{
             label: 'Pendapatan',
             data: values,
-            borderColor: '#3B1D12',
+            borderColor: '#361B0E',
             borderWidth: 2,
             backgroundColor: areaGradient,
             fill: true,
             tension: 0.3,
             pointBackgroundColor: '#FFFFFF',
-            pointBorderColor: '#A07D34',
+            pointBorderColor: '#A67E32',
             pointBorderWidth: 2,
             pointRadius: 3.5,
             pointHoverRadius: 5.5,
-            pointHoverBackgroundColor: '#C6A15B',
-            pointHoverBorderColor: '#3B1D12',
+            pointHoverBackgroundColor: '#C7A254',
+            pointHoverBorderColor: '#361B0E',
             pointHoverBorderWidth: 2,
           }]
         },
@@ -246,8 +312,8 @@
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: '#1C1917',
-              titleColor: '#E7E5E4',
+              backgroundColor: '#181411',
+              titleColor: '#E8E3DC',
               bodyColor: '#FFFFFF',
               padding: 10,
               cornerRadius: 8,
@@ -260,14 +326,14 @@
           scales: {
             x: {
               grid: { display: false },
-              border: { color: '#E7E5E4' },
-              ticks: { color: '#78716C', font: { family: 'Inter', size: 11 } }
+              border: { color: '#E8E3DC' },
+              ticks: { color: '#786F68', font: { family: 'Inter', size: 11 } }
             },
             y: {
               beginAtZero: true,
-              grid: { color: '#F5F5F4', drawBorder: false },
+              grid: { color: '#F2EFEA', drawBorder: false },
               ticks: {
-                color: '#78716C',
+                color: '#786F68',
                 font: { family: 'Inter', size: 11 },
                 callback: (value) => value >= 1000000 ? 'Rp ' + (value / 1000000).toFixed(1) + ' jt' : (value >= 1000 ? 'Rp ' + (value / 1000).toFixed(0) + ' rb' : 'Rp ' + value)
               }

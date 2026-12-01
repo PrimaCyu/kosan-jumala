@@ -23,9 +23,10 @@ class HomeController extends Controller
                     $q->whereNull('status_ketersediaan')
                       ->orWhere('status_ketersediaan', '!=', 'tidak_tersedia');
                 })
-                ->orderByDesc('views')
-                ->orderByDesc('created_at')
-                ->get();
+                ->orderBy('room', 'asc')
+                ->get()
+                ->sortBy(fn ($r) => (string) ($r->room ?? ''), SORT_NATURAL | SORT_FLAG_CASE)
+                ->values();
         });
 
         $kamarList = $allPublishedRooms;

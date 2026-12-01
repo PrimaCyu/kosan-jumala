@@ -26,10 +26,12 @@
   <div class="container-fluid">
     @include('backend.dashboard.kosan.kamar.partials.alerts')
 
+    <x-admin.tabs :items="$tabs" :floating="true" />
+
     <section class="jl-section">
       <div class="jl-toolbar">
         <div class="jl-toolbar-start">
-          <x-admin.tabs :items="$tabs" />
+          <h2 class="jl-section-title">Daftar transaksi ({{ $bookings->total() }})</h2>
         </div>
         <div class="jl-toolbar-end">
           <form action="{{ route('admin.booking.index') }}" method="GET" class="d-flex align-items-center gap-2 m-0" role="search">
@@ -39,7 +41,7 @@
               <input type="search" name="search" class="form-control" placeholder="Cari nama, telp, kamar…" value="{{ request('search') }}" autocomplete="off" aria-label="Cari transaksi booking">
             </div>
             @if($isFiltered)
-              <a href="{{ route('admin.booking.index') }}" class="btn btn-light">Reset</a>
+              <a href="{{ route('admin.booking.index') }}" class="btn btn-light btn-sm">Reset</a>
             @endif
           </form>
         </div>
@@ -103,16 +105,16 @@
                 <td class="text-end text-nowrap">
                   @if($item->status === 'pending')
                     <div class="jl-row-actions">
-                      <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalApprove{{ $item->id }}">
-                        <i class="bi bi-check2"></i> Terima
+                      <button type="button" class="jl-link-action is-success" data-bs-toggle="modal" data-bs-target="#modalApprove{{ $item->id }}">
+                        <i class="bi bi-check2-circle"></i> Terima
                       </button>
-                      <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalReject{{ $item->id }}">
-                        Tolak
+                      <button type="button" class="jl-link-action is-danger" data-bs-toggle="modal" data-bs-target="#modalReject{{ $item->id }}">
+                        <i class="bi bi-x-circle"></i> Tolak
                       </button>
                     </div>
                   @else
-                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalDetail{{ $item->id }}">
-                      Detail
+                    <button type="button" class="jl-link-action is-muted" data-bs-toggle="modal" data-bs-target="#modalDetail{{ $item->id }}">
+                      <i class="bi bi-eye"></i> Detail
                     </button>
                   @endif
                 </td>

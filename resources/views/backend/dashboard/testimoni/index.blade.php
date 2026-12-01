@@ -56,7 +56,7 @@
                     @if($item->image_profile)
                       <img src="{{ asset('storage/' . $item->image_profile) }}" alt="{{ $item->name }}" class="rounded-circle border" style="width: 36px; height: 36px; object-fit: cover;">
                     @else
-                      <span class="user-avatar-badge">{{ strtoupper(substr($item->name, 0, 1)) }}</span>
+                      <span class="jl-avatar-sm">{{ strtoupper(substr($item->name, 0, 1)) }}</span>
                     @endif
                     <div class="jl-cell-title">{{ $item->name }}</div>
                   </div>
@@ -78,9 +78,11 @@
                 </td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditTestimoni{{ $item->id }}">Edit</button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalDeleteTestimoni{{ $item->id }}" aria-label="Hapus testimoni {{ $item->name }}">
-                      <i class="bi bi-trash3"></i>
+                    <button type="button" class="jl-link-action" data-bs-toggle="modal" data-bs-target="#modalEditTestimoni{{ $item->id }}">
+                      <i class="bi bi-pencil-square"></i> Edit
+                    </button>
+                    <button type="button" class="jl-link-action is-danger" data-bs-toggle="modal" data-bs-target="#modalDeleteTestimoni{{ $item->id }}" aria-label="Hapus testimoni {{ $item->name }}">
+                      <i class="bi bi-trash3"></i> Hapus
                     </button>
                   </div>
                 </td>
@@ -337,7 +339,7 @@
                 profileHtml = `<img src="{{ asset('storage') }}/${safeImg}" alt="${safeName}" class="rounded-circle border" style="width: 36px; height: 36px; object-fit: cover;">`;
               } else {
                 const initial = item.name ? escapeHtml(String(item.name).charAt(0).toUpperCase()) : '?';
-                profileHtml = `<span class="user-avatar-badge">${initial}</span>`;
+                profileHtml = `<span class="jl-avatar-sm">${initial}</span>`;
               }
 
               let starsHtml = '';
@@ -358,8 +360,8 @@
                 <td><span class="jl-cell-sub">${reviewSnippet}</span></td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditTestimoni${safeId}">Edit</button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalDeleteTestimoni${safeId}"><i class="bi bi-trash3"></i></button>
+                    <button type="button" class="jl-link-action" data-bs-toggle="modal" data-bs-target="#modalEditTestimoni${safeId}"><i class="bi bi-pencil-square"></i> Edit</button>
+                    <button type="button" class="jl-link-action is-danger" data-bs-toggle="modal" data-bs-target="#modalDeleteTestimoni${safeId}"><i class="bi bi-trash3"></i> Hapus</button>
                   </div>
                 </td>
               `;

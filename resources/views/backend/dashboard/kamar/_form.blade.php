@@ -40,9 +40,9 @@
 <div class="row g-4">
   <!-- Kolom Kiri -->
   <div class="col-12 col-lg-8">
-    <x-admin.section title="Informasi dasar" description="Identitas unit, dimensi ruang, dan keterangan kamar.">
+    <x-admin.section title="Informasi dasar" icon="bi-info-circle" description="Identitas unit, dimensi ruang, dan keterangan kamar.">
       @if(!$isEdit)
-        <div class="p-3 rounded bg-light border mb-4">
+        <div class="jl-inset mb-4">
           <div class="d-flex align-items-center justify-content-between gap-3">
             <div>
               <label class="form-check-label fw-semibold text-dark d-block" for="toggleGenerateMultipleRooms">
@@ -160,7 +160,7 @@
       </div>
     </x-admin.section>
 
-    <x-admin.section title="Fasilitas kamar" description="Pilih fasilitas yang tersedia di unit kamar ini.">
+    <x-admin.section title="Fasilitas kamar" icon="bi-stars" description="Pilih fasilitas yang tersedia di unit kamar ini.">
       <div class="jl-check-grid mb-3">
         @foreach($defaultFasilitas as $idx => $fasName)
           <div class="form-check">
@@ -191,7 +191,7 @@
       </x-admin.field>
     </x-admin.section>
 
-    <x-admin.section title="Foto &amp; video" description="Unggah foto interior dan video tour kamar." class="mb-lg-0">
+    <x-admin.section title="Foto &amp; video" icon="bi-images" description="Unggah foto interior dan video tour kamar." class="mb-lg-0">
       @if($isEdit && $kamar->productKamarImageKosan && $kamar->productKamarImageKosan->count() > 0)
         <div class="mb-4">
           <label class="form-label d-block">Foto saat ini ({{ $kamar->productKamarImageKosan->count() }} foto)</label>
@@ -245,7 +245,8 @@
 
   <!-- Kolom Kanan -->
   <div class="col-12 col-lg-4">
-    <x-admin.section title="Status publikasi">
+    <div class="jl-sticky-aside">
+    <x-admin.section title="Status publikasi" icon="bi-toggle-on">
       @php
         $currentAvailability = old('status_ketersediaan', $kamar->status_ketersediaan ?? 'tersedia');
       @endphp
@@ -261,7 +262,7 @@
       </x-admin.field>
     </x-admin.section>
 
-    <x-admin.section title="Harga sewa">
+    <x-admin.section title="Harga sewa" icon="bi-cash-stack">
       <div class="jl-field">
         <label for="price_bulan" class="form-label">Harga sewa bulanan <span class="req" aria-hidden="true">*</span></label>
         <div class="input-group">
@@ -325,7 +326,7 @@
         @endif
       </div>
 
-      <div class="p-3 rounded bg-light border">
+      <div class="jl-inset">
         <div class="fs-8 text-muted">Harga tampil di website</div>
         <div class="fs-5 fw-semibold text-dark tabular-nums mt-0.5" id="netPricePreviewText">
           Rp {{ number_format($netPreview, 0, ',', '.') }} <span class="fs-8 fw-normal text-muted">/ bulan</span>
@@ -333,7 +334,7 @@
       </div>
     </x-admin.section>
 
-    <div class="jl-section">
+    <div class="jl-section mb-0">
       <div class="jl-section-body d-grid gap-2">
         <button type="submit" class="btn btn-primary" data-loading-text="Menyimpan...">
           <i class="bi bi-check2"></i> {{ $isEdit ? 'Simpan perubahan' : 'Simpan kamar baru' }}
@@ -342,6 +343,7 @@
           Batal
         </a>
       </div>
+    </div>
     </div>
   </div>
 </div>

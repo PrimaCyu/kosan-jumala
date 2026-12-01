@@ -54,7 +54,7 @@
               <tr>
                 <td>
                   <div class="d-flex align-items-center gap-2.5">
-                    <span class="property-icon-box"><i class="bi {{ $icon }}"></i></span>
+                    <span class="jl-icon-chip"><i class="bi {{ $icon }}"></i></span>
                     <span class="jl-cell-title">{{ $item->title }}</span>
                   </div>
                 </td>
@@ -65,9 +65,11 @@
                 </td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditSosialMedia{{ $item->id }}">Edit</button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalDeleteSosialMedia{{ $item->id }}" aria-label="Hapus {{ $item->title }}">
-                      <i class="bi bi-trash3"></i>
+                    <button type="button" class="jl-link-action" data-bs-toggle="modal" data-bs-target="#modalEditSosialMedia{{ $item->id }}">
+                      <i class="bi bi-pencil-square"></i> Edit
+                    </button>
+                    <button type="button" class="jl-link-action is-danger" data-bs-toggle="modal" data-bs-target="#modalDeleteSosialMedia{{ $item->id }}" aria-label="Hapus {{ $item->title }}">
+                      <i class="bi bi-trash3"></i> Hapus
                     </button>
                   </div>
                 </td>
@@ -237,12 +239,12 @@
 
               const tr = document.createElement('tr');
               tr.innerHTML = `
-                <td><div class="d-flex align-items-center gap-2.5"><span class="property-icon-box"><i class="bi bi-share"></i></span><span class="jl-cell-title">${safeTitle}</span></div></td>
+                <td><div class="d-flex align-items-center gap-2.5"><span class="jl-icon-chip"><i class="bi bi-share"></i></span><span class="jl-cell-title">${safeTitle}</span></div></td>
                 <td><a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="fs-8 fw-medium">${safeUrlText} <i class="bi bi-box-arrow-up-right ms-1" style="font-size:.7rem;"></i></a></td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditSosialMedia${safeId}">Edit</button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalDeleteSosialMedia${safeId}"><i class="bi bi-trash3"></i></button>
+                    <button type="button" class="jl-link-action" data-bs-toggle="modal" data-bs-target="#modalEditSosialMedia${safeId}"><i class="bi bi-pencil-square"></i> Edit</button>
+                    <button type="button" class="jl-link-action is-danger" data-bs-toggle="modal" data-bs-target="#modalDeleteSosialMedia${safeId}"><i class="bi bi-trash3"></i> Hapus</button>
                   </div>
                 </td>
               `;

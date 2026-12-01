@@ -16,7 +16,7 @@
 
     <div class="row g-4">
       <div class="col-12 col-lg-6">
-        <x-admin.section title="Informasi profil" description="Identitas dan alamat email login." class="h-100 mb-0">
+        <x-admin.section title="Informasi profil" icon="bi-person-badge" description="Identitas dan alamat email login." class="h-100 mb-0">
           <x-slot:actions>
             <span class="badge {{ $user->isSuperAdmin() ? 'badge-subtle-gold' : 'badge-subtle-primary' }}">
               {{ $user->isSuperAdmin() ? 'Super Admin' : 'Admin Operasional' }}
@@ -45,7 +45,7 @@
       </div>
 
       <div class="col-12 col-lg-6">
-        <x-admin.section title="Ubah kata sandi" description="Gunakan kombinasi minimal 8 karakter untuk keamanan akun." class="h-100 mb-0">
+        <x-admin.section title="Ubah kata sandi" icon="bi-shield-lock" description="Gunakan kombinasi minimal 8 karakter untuk keamanan akun." class="h-100 mb-0">
           <form action="{{ route('admin.profile.password') }}" method="POST">
             @csrf
             @method('PUT')

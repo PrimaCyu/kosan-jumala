@@ -19,4 +19,7 @@
   [$label, $tone] = $map[$type][$status] ?? [ucfirst((string) $status), 'secondary'];
 @endphp
 
-<span {{ $attributes->class(['badge', 'badge-subtle-' . $tone]) }}>{{ $label }}</span>
+<span {{ $attributes->class(['badge', 'badge-subtle-' . $tone]) }}>
+  <span class="jl-status-dot" aria-hidden="true"></span>
+  {{ $label }}
+</span>

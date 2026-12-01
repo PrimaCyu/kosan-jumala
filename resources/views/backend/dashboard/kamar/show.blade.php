@@ -57,7 +57,7 @@
     <div class="row g-4">
       <!-- Kolom Kiri -->
       <div class="col-12 col-lg-8">
-        <x-admin.section :title="'Galeri foto (' . $kamar->productKamarImageKosan->count() . ')'">
+        <x-admin.section :title="'Galeri foto (' . $kamar->productKamarImageKosan->count() . ')'" icon="bi-images">
           <x-slot:actions>
             <form action="{{ route('admin.kamar.image.store', $kamar->id) }}" method="POST" enctype="multipart/form-data" class="d-flex align-items-center gap-2 m-0" data-submit-loading="Mengunggah...">
               @csrf
@@ -90,7 +90,7 @@
           @endif
         </x-admin.section>
 
-        <x-admin.section title="Spesifikasi &amp; fasilitas">
+        <x-admin.section title="Spesifikasi &amp; fasilitas" icon="bi-list-check">
           <dl class="jl-dl pb-3 mb-4 border-bottom">
             <div>
               <dt>Nama / nomor</dt>
@@ -125,7 +125,7 @@
 
           <div>
             <div class="fs-8 fw-semibold text-muted mb-2">Deskripsi</div>
-            <div class="p-3 rounded bg-light border fs-8 text-body">
+            <div class="jl-inset fs-8 text-body">
               @if(!empty(trim(strip_tags($kamar->description ?? ''))))
                 {!! \App\Support\HtmlSanitizer::clean($kamar->description) !!}
               @else
@@ -142,7 +142,7 @@
           @endif
         </x-admin.section>
 
-        <x-admin.section :title="'Riwayat penyewa & booking (' . $kamar->tamu->count() . ')'" :flush="true" class="mb-lg-0">
+        <x-admin.section :title="'Riwayat penyewa & booking (' . $kamar->tamu->count() . ')'" icon="bi-people" :flush="true" class="mb-lg-0">
           <div class="jl-table-wrap">
             <table class="table table-hover jl-table-min-md">
               <thead>
@@ -178,8 +178,8 @@
                       <form action="{{ route('admin.kamar.tamu.destroy', [$kamar->id, $tamu->id]) }}" method="POST" class="d-inline m-0">
                         @csrf
                         @method('DELETE')
-                        <button type="submit" class="btn btn-xs btn-outline-danger" onclick="return confirm('Arsipkan catatan penyewa ini?')" aria-label="Arsipkan penyewa">
-                          <i class="bi bi-trash3"></i>
+                        <button type="submit" class="jl-link-action is-danger" onclick="return confirm('Arsipkan catatan penyewa ini?')" aria-label="Arsipkan penyewa">
+                          <i class="bi bi-trash3"></i> Arsipkan
                         </button>
                       </form>
                     </td>
@@ -199,8 +199,8 @@
 
       <!-- Kolom Kanan -->
       <div class="col-12 col-lg-4">
-        <x-admin.section title="Tarif sewa">
-          <div class="p-3 rounded bg-light border mb-3">
+        <x-admin.section title="Tarif sewa" icon="bi-cash-stack">
+          <div class="jl-inset mb-3">
             <div class="fs-8 text-muted">Tarif bulanan</div>
             @if($rawMonthly > 0)
               @if($disc > 0)
@@ -217,7 +217,7 @@
             @endif
           </div>
 
-          <div class="p-3 rounded bg-light border">
+          <div class="jl-inset">
             <div class="fs-8 text-muted">Tarif tahunan</div>
             @if($yearly)
               @php
@@ -242,7 +242,7 @@
           </div>
         </x-admin.section>
 
-        <x-admin.section title="Penghuni aktif">
+        <x-admin.section title="Penghuni aktif" icon="bi-person-badge">
           <x-slot:actions>
             <button type="button" class="btn btn-light btn-xs" data-bs-toggle="modal" data-bs-target="#modalManualTamu">
               <i class="bi bi-person-plus"></i> Catat manual
@@ -252,7 +252,7 @@
           @if($activeTenant)
             <div class="fw-semibold text-dark fs-6">{{ $activeTenant->name }}</div>
             <div class="fs-8 text-muted mb-3">{{ $activeTenant->email }}</div>
-            <dl class="jl-dl p-3 rounded bg-light border mb-3">
+            <dl class="jl-dl jl-inset mb-3">
               <div>
                 <dt>Periode</dt>
                 <dd class="jl-num fs-8">{{ \Carbon\Carbon::parse($activeTenant->start_date)->format('d M Y') }} – {{ \Carbon\Carbon::parse($activeTenant->end_date)->format('d M Y') }}</dd>
@@ -289,7 +289,7 @@
         </x-admin.section>
 
         @if($kamar->has_video && $kamar->video_embed)
-          <x-admin.section title="Video tour">
+          <x-admin.section title="Video tour" icon="bi-play-circle">
             @if($kamar->video_embed['type'] === 'file')
               <video controls class="w-100 rounded bg-dark" style="max-height: 220px;">
                 <source src="{{ $kamar->video_embed['src'] }}" type="{{ $kamar->video_embed['mime'] ?? 'video/mp4' }}">

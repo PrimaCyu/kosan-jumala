@@ -20,7 +20,7 @@
   <div class="container-fluid">
     @include('backend.dashboard.kosan.kamar.partials.alerts')
 
-    <x-admin.section title="Pajak sewa (PPN)" description="Diterapkan otomatis pada kalkulasi booking. Isi 0 untuk harga all-in.">
+    <x-admin.section title="Pajak sewa (PPN)" icon="bi-percent" description="Diterapkan otomatis pada kalkulasi booking. Isi 0 untuk harga all-in.">
       <form action="{{ route('admin.payment-methods.tax') }}" method="POST" class="row g-3 align-items-end m-0">
         @csrf
         @method('PATCH')
@@ -107,15 +107,18 @@
                     @csrf
                     @method('PATCH')
                     <button type="submit" class="badge {{ $item->is_active ? 'badge-subtle-success' : 'badge-subtle-secondary' }} border-0 cursor-pointer" title="Klik untuk mengubah status">
+                      <span class="jl-status-dot" aria-hidden="true"></span>
                       {{ $item->is_active ? 'Aktif' : 'Nonaktif' }}
                     </button>
                   </form>
                 </td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditMetode{{ $item->id }}">Edit</button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalDeleteMetode{{ $item->id }}" aria-label="Hapus metode {{ $item->name }}">
-                      <i class="bi bi-trash3"></i>
+                    <button type="button" class="jl-link-action" data-bs-toggle="modal" data-bs-target="#modalEditMetode{{ $item->id }}">
+                      <i class="bi bi-pencil-square"></i> Edit
+                    </button>
+                    <button type="button" class="jl-link-action is-danger" data-bs-toggle="modal" data-bs-target="#modalDeleteMetode{{ $item->id }}" aria-label="Hapus metode {{ $item->name }}">
+                      <i class="bi bi-trash3"></i> Hapus
                     </button>
                   </div>
                 </td>

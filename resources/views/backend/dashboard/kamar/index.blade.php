@@ -28,10 +28,12 @@
 
     @include('backend.dashboard.kosan.kamar.partials.alerts')
 
+    <x-admin.tabs :items="$tabs" :floating="true" />
+
     <section class="jl-section">
       <div class="jl-toolbar">
         <div class="jl-toolbar-start">
-          <x-admin.tabs :items="$tabs" />
+          <h2 class="jl-section-title">Daftar unit ({{ $kamar_kosan->total() }})</h2>
         </div>
         <div class="jl-toolbar-end">
           <form action="{{ route('admin.kamar.index') }}" method="GET" class="d-flex align-items-center gap-2 m-0" role="search">
@@ -41,7 +43,7 @@
               <input type="search" name="search" class="form-control" placeholder="Cari kamar, tipe, fasilitas…" value="{{ request('search') }}" autocomplete="off" aria-label="Cari kamar">
             </div>
             @if($isFiltered)
-              <a href="{{ route('admin.kamar.index') }}" class="btn btn-light">Reset</a>
+              <a href="{{ route('admin.kamar.index') }}" class="btn btn-light btn-sm">Reset</a>
             @endif
           </form>
         </div>
@@ -130,9 +132,13 @@
                 </td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <a href="{{ route('admin.kamar.edit', $item->id) }}" class="btn btn-light btn-sm">Edit</a>
+                    <a href="{{ route('admin.kamar.show', $item->id) }}" class="jl-link-action is-muted">
+                      <i class="bi bi-eye"></i> Detail
+                    </a>
+                    <a href="{{ route('admin.kamar.edit', $item->id) }}" class="jl-link-action">
+                      <i class="bi bi-pencil-square"></i> Edit
+                    </a>
                     <x-admin.row-actions>
-                      <a href="{{ route('admin.kamar.show', $item->id) }}" class="dropdown-item"><i class="bi bi-eye"></i>Lihat detail</a>
                       @if($item->isBookable())
                         <a href="{{ route('kamar.detail', $item->id) }}" target="_blank" rel="noopener" class="dropdown-item"><i class="bi bi-box-arrow-up-right"></i>Lihat di website</a>
                       @endif

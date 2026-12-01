@@ -56,7 +56,7 @@
 
       <div class="row g-4">
         <div class="col-12 col-lg-8">
-          <x-admin.section title="Informasi hunian" description="Nama hunian, lokasi Maps, PPN sewa, dan deskripsi beranda.">
+          <x-admin.section title="Informasi hunian" icon="bi-house-gear" description="Nama hunian, lokasi Maps, PPN sewa, dan deskripsi beranda.">
             <div class="jl-form-grid">
               <div class="jl-field span-6">
                 <label for="title" class="form-label">Nama hunian <span class="req" aria-hidden="true">*</span></label>
@@ -106,7 +106,7 @@
             </div>
           </x-admin.section>
 
-          <x-admin.section title="Fasilitas bersama" description="Fasilitas umum yang tersedia untuk seluruh penghuni.">
+          <x-admin.section title="Fasilitas bersama" icon="bi-stars" description="Fasilitas umum yang tersedia untuk seluruh penghuni.">
             <div class="jl-check-grid mb-3">
               @foreach($sharedPresets as $idx => $fas)
                 <div class="form-check">
@@ -121,7 +121,7 @@
             </x-admin.field>
           </x-admin.section>
 
-          <x-admin.section title="Foto &amp; video hunian" class="mb-lg-0">
+          <x-admin.section title="Foto &amp; video hunian" icon="bi-images" class="mb-lg-0">
             <x-slot:actions>
               @if($savedPhotos->count() > 0)
                 <span class="badge badge-subtle-secondary">{{ $savedPhotos->count() }} foto tersimpan</span>
@@ -204,7 +204,7 @@
         </div>
 
         <div class="col-12 col-lg-4">
-          <div class="jl-section properti-sticky-panel">
+          <div class="jl-section jl-sticky-aside">
             <div class="jl-section-body">
               <div class="mb-3">
                 <img src="{{ $coverImageUrl }}" alt="{{ $kosan->title }}" class="jl-thumb-lg">
@@ -243,9 +243,6 @@
 
 @push('styles')
 <style>
-  @media (min-width: 992px) {
-    .properti-sticky-panel { position: sticky; top: 5rem; }
-  }
   .prop-photo-card { transition: border-color .15s ease, opacity .15s ease; }
   .prop-photo-thumb { aspect-ratio: 4 / 3; background: var(--gray-100); overflow: hidden; }
   .prop-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

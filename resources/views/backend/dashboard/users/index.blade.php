@@ -48,7 +48,7 @@
               <tr>
                 <td>
                   <div class="d-flex align-items-center gap-3">
-                    <span class="user-avatar-badge">{{ strtoupper(substr($u->name, 0, 1)) }}</span>
+                    <span class="jl-avatar-sm">{{ strtoupper(substr($u->name, 0, 1)) }}</span>
                     <div>
                       <div class="jl-cell-title">{{ $u->name }}</div>
                       <div class="jl-cell-sub">{{ $u->email }}</div>
@@ -72,10 +72,12 @@
                 </td>
                 <td class="text-end text-nowrap">
                   <div class="jl-row-actions">
-                    <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditAdmin{{ $u->id }}">Edit</button>
+                    <button type="button" class="jl-link-action" data-bs-toggle="modal" data-bs-target="#modalEditAdmin{{ $u->id }}">
+                      <i class="bi bi-pencil-square"></i> Edit
+                    </button>
                     @if($u->id !== auth()->id())
-                      <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalDeleteAdmin{{ $u->id }}" aria-label="Hapus admin {{ $u->name }}">
-                        <i class="bi bi-trash3"></i>
+                      <button type="button" class="jl-link-action is-danger" data-bs-toggle="modal" data-bs-target="#modalDeleteAdmin{{ $u->id }}" aria-label="Hapus admin {{ $u->name }}">
+                        <i class="bi bi-trash3"></i> Hapus
                       </button>
                     @endif
                   </div>

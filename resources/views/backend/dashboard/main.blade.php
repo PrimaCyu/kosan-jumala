@@ -77,7 +77,7 @@
       <aside class="jl-sidebar" id="jlSidebar" aria-label="Navigasi utama">
         <a href="{{ route('admin.dashboard') }}" class="jl-sidebar-brand">
           <img src="{{ asset('logo.jpeg') }}?v={{ @filemtime(public_path('logo.jpeg')) ?: '5' }}" alt="Jumala Living" class="jl-brand-logo">
-          <span class="jl-brand-name">Jumala Living<small>Panel Pengelola</small></span>
+          <span class="jl-brand-name">Jumala Living<small>Property Admin</small></span>
         </a>
 
         <div class="jl-sidebar-scroll">
@@ -121,20 +121,6 @@
             <button type="button" class="jl-icon-btn" data-jl-toggle-sidebar aria-label="Buka atau tutup menu" aria-controls="jlSidebar">
               <i class="bi bi-list"></i>
             </button>
-
-            <nav aria-label="Breadcrumb" class="min-w-0">
-              <ol class="jl-breadcrumb">
-                @if(request()->routeIs('admin.dashboard'))
-                  <li aria-current="page">Dashboard</li>
-                @else
-                  <li class="d-none d-sm-flex"><a href="{{ route('admin.dashboard') }}">Dashboard</a></li>
-                  @if($isKamarSubPage)
-                    <li class="d-none d-sm-flex"><a href="{{ route('admin.kamar.index') }}">Kamar</a></li>
-                  @endif
-                  <li aria-current="page">{{ $currentPageLabel }}</li>
-                @endif
-              </ol>
-            </nav>
           </div>
 
           <div class="jl-topbar-end">
