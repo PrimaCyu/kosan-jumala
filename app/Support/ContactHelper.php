@@ -6,10 +6,10 @@ use App\Models\SosialMedia;
 
 class ContactHelper
 {
-    public const DEFAULT_WHATSAPP = '6282146138847';
+    public const DEFAULT_WHATSAPP = '13106292286';
 
     /**
-     * Normalize raw WhatsApp URL or phone number into 62... digits.
+     * Normalize raw WhatsApp URL or phone number into international E.164 digits (defaults to 62 for local 0/8 prefixes).
      */
     public static function normalizeWhatsappNumber(?string $raw, string $default = self::DEFAULT_WHATSAPP): string
     {

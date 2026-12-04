@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Tamu;
+use App\Support\ContactHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -27,7 +28,7 @@ class BookingApprovedMail extends Mailable implements ShouldQueue
     {
         $this->tamu = $tamu;
         $this->pdfOutput = $pdfOutput;
-        $this->waNumber = $waNumber ?? '6282146138847';
+        $this->waNumber = $waNumber ?? ContactHelper::DEFAULT_WHATSAPP;
     }
 
     /**

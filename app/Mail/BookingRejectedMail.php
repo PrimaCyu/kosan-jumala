@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Tamu;
+use App\Support\ContactHelper;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -25,7 +26,7 @@ class BookingRejectedMail extends Mailable implements ShouldQueue
     {
         $this->tamu = $tamu;
         $this->reason = $reason ?? 'Pembayaran tidak memenuhi ketentuan yang berlaku atau unit kamar telah terisi.';
-        $this->waNumber = $waNumber ?? '6282146138847';
+        $this->waNumber = $waNumber ?? ContactHelper::DEFAULT_WHATSAPP;
     }
 
     /**

@@ -1471,7 +1471,9 @@ class ComprehensiveSystemTest extends TestCase
 
     public function test_batch2_ui_contact_helper_eticket_breakdown_and_admin_form_safety(): void
     {
-        // ContactHelper normalization across leading 0, 8, and +62 URLs
+        // ContactHelper normalization across leading 0, 8, +62 URLs, and international +1 US format
+        $this->assertEquals('13106292286', \App\Support\ContactHelper::DEFAULT_WHATSAPP);
+        $this->assertEquals('13106292286', \App\Support\ContactHelper::normalizeWhatsappNumber('+1 (310) 629-2286'));
         $this->assertEquals('6281234567890', \App\Support\ContactHelper::normalizeWhatsappNumber('0812-3456-7890'));
         $this->assertEquals('6281234567890', \App\Support\ContactHelper::normalizeWhatsappNumber('81234567890'));
         $this->assertEquals('6281234567890', \App\Support\ContactHelper::normalizeWhatsappNumber('https://wa.me/081234567890'));
